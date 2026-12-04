@@ -104,6 +104,11 @@
       "id": "graphics.low_bvh",
       "label": "Lighter ray-tracing (BVH)",
       "category": "Graphics"
+    },
+    {
+      "id": "manager.settings_tab",
+      "label": "Mods tab in the game’s Settings",
+      "category": "Manager"
     }
   ]
 }

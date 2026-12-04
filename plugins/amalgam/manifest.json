@@ -15,8 +15,8 @@
       "id": "no-vignette",
       "feature": "postfx.no_vignette",
       "label": "No vignette (Amalgam)",
-      "description": "Amalgam's own version: the vignette strength setup takes its off path. Console-tested in Amalgam v0.10.1.",
-      "apply": "launch",
+      "description": "Amalgam's own version: the vignette strength setup takes its off path (two single-byte immediates, safe while playing). Console-tested in Amalgam v0.10.1.",
+      "apply": "live",
       "patches": [
         {
           "rva": "0xa722ae",

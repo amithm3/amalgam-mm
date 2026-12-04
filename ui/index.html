@@ -147,7 +147,7 @@ let S = null, SOURCES = [], TAB = ["features", "plugins", "store"].includes(loca
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const APPLY = {live: ["live", "Live"], paused: ["live", "Live (brief pause)"], launch: ["launch", "Next game launch"]};
-const CAT_ORDER = ["Performance", "Visual", "Game", "Graphics", "Camera", "Other"];
+const CAT_ORDER = ["Performance", "Visual", "Game", "Graphics", "Camera", "Other", "Manager"];
 
 function toast(msg, err) {
   const t = $("#toast"); t.textContent = msg; t.className = err ? "err show" : "show";
@@ -222,7 +222,7 @@ function featureCard(f) {
                       : `${esc(shown.description || shown.label)}<span class="by">by ${esc(shown.by)} · ${esc(plugName(shown.plugin))}</span>`;
   const settings = active && active.settings.length ? `<div class="settings">${active.settings.map(s => settingControl(active, s)).join("")}</div>` : "";
   return `<div class="card ${active ? "active" : ""}"><div class="frow"><div class="fmain">
-      <div class="fname">${esc(f.label)} <span class="tag ${cls}">${when}</span>${shown.service ? (shown.service.ready
+      <div class="fname">${esc(f.label)} <span class="tag ${cls}">${when}</span>${shown.service && shown.service.elf !== "builtin" ? (shown.service.ready
         ? `<span class="tag" title="Runs a helper process that writes ${shown.service.claims} reserved areas">helper</span>`
         : `<span class="tag warn" title="${esc(shown.service.elf)} is not in the plugin yet">helper not installed</span>`) : ""}</div>
       <div class="fdesc">${desc}</div></div>${picker}</div>${settings}</div>`;

@@ -30,7 +30,7 @@
       "license": "GPL-3.0",
       "description": "Amalgam's own no vignette and no dark edges.",
       "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/amalgam/manifest.json",
-      "sha256": "d29baae83b4645599b4abe4f7d9da1a5e5ababe52d81298329b115ee1522be7d"
+      "sha256": "57da262f529313df7339c228fdc7ca9904426ab4d67ea9a02d0210403c8a604d"
     },
     {
       "id": "lpz-framegen",

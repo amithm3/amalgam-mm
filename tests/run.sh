@@ -18,7 +18,7 @@ expect "weather groups five providers, HSgod's by default" 0 "gk-lsfg/weather *h
 expect "frame generation: gk and LPZ as alternatives, off by default" 0 "framegen                  gk-lsfg/framegen  lpz-framegen/framegen   (off)" --
 expect "service plugins show their claims" 0 "service gk-lsfg.elf (not installed), 35 claims" -- -s tests/select-gk-all.json
 expect "one default per feature (vignette: first default wins)" 0 "amalgam/no-vignette  lpz-framegen/no-vignette *vi-patch/no-vignette" --
-expect "allocator places Amalgam's constants in rodata" 0 "consts rodata 32 B at 0xa3eda40" -- -s tests/select-amalgam-edges.json
+expect "allocator places Amalgam's constants in rodata" 0 "consts rodata 32 B at 0xa3ef400" -- -s tests/select-amalgam-edges.json
 expect "pinned cave kept at VI-Patch's address" 0 "cave_8f6a400 code 506 B at 0x8f6a400 (pinned)" -- -s tests/select-vi-weather.json
 expect "feature off" 0 "world.weather.dynamic" -- -s tests/select-weather-off.json
 both conflict

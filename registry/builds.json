@@ -4,15 +4,42 @@
       "id": "01.002.001",
       "title": "GTA VI PPSA38500 01.002.001",
       "fingerprint": [
-        { "rva": "0x1000",    "bytes": "488b074c8b4708ff4f1875374989c148" },
-        { "rva": "0x100000",  "bytes": "0409f083f8ff0f842c010000c1e80483" },
-        { "rva": "0x3000000", "bytes": "003f894e0ce8f6c1affe4c89f7be0100" },
-        { "rva": "0x7000000", "bytes": "004d85ed7471418bbc249c000000448b" }
+        {
+          "rva": "0x1000",
+          "bytes": "488b074c8b4708ff4f1875374989c148"
+        },
+        {
+          "rva": "0x100000",
+          "bytes": "0409f083f8ff0f842c010000c1e80483"
+        },
+        {
+          "rva": "0x3000000",
+          "bytes": "003f894e0ce8f6c1affe4c89f7be0100"
+        },
+        {
+          "rva": "0x7000000",
+          "bytes": "004d85ed7471418bbc249c000000448b"
+        }
       ],
       "regions": [
-        { "kind": "code",   "start": "0x8f692e0", "end": "0x8f6c000", "note": "end of the last text page, zero-filled; VI-Patch, LPZ Framegen and Amalgam place code here" },
-        { "kind": "rodata", "start": "0xa3eda40", "end": "0xa3f0000", "note": "RELRO page slack; Amalgam's Settings-tab strings and constants" },
-        { "kind": "data",   "start": "0xe7c5500", "end": "0xe7c6000", "note": "bss page slack; Amalgam's Settings-tab values and members" }
+        {
+          "kind": "code",
+          "start": "0x8f692e0",
+          "end": "0x8f6c000",
+          "note": "end of the last text page, zero-filled; VI-Patch, LPZ Framegen and Amalgam place code here"
+        },
+        {
+          "kind": "rodata",
+          "start": "0xa3ef400",
+          "end": "0xa3ef800",
+          "note": "Zero in the file AND while the game runs (console dump, 2026-12-04). The RELRO tail from 0xa3ef800 is written by the game at runtime (it is zero in the file and when the game is patched at launch, but not after): plugin data placed there was overwritten and dulled the image. The manager's Mods tab uses 0xa3eda40..0xa3ef400."
+        },
+        {
+          "kind": "data",
+          "start": "0xe7c5500",
+          "end": "0xe7c6000",
+          "note": "bss page slack; Amalgam's Settings-tab values and members"
+        }
       ]
     }
   ]

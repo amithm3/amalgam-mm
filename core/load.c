@@ -232,7 +232,8 @@ static int load_fix(struct amm_ctx *c, struct amm_plugin *P, struct amm_fix *F, 
     F->service_elf = xstrdup(json_str(svc, "elf")); F->service_source = xstrdup(json_str(svc, "source"));
     if (!F->service_elf || strchr(F->service_elf, '/')) return E("%s: service.elf must be a file name in the plugin folder", where);
     char p[1200]; snprintf(p, sizeof p, "%s/%s", P->dir, F->service_elf);
-    FILE *t = fopen(p, "rb"); F->service_ready = t != NULL; if (t) fclose(t);
+    if (!strcmp(F->service_elf, "builtin")) F->service_ready = 1;   /* the host itself provides it */
+    else { FILE *t = fopen(p, "rb"); F->service_ready = t != NULL; if (t) fclose(t); }
   }
   if (F->nclaims && !svc) return E("%s: claims need a service that writes them", where);
   struct json *ss = json_get(f, "settings");

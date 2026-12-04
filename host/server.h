@@ -14,5 +14,11 @@ struct amm_server {
 
 /* (Re)loads everything; s->error says what is wrong, if anything. 0 when the setup can be applied. */
 int amm_server_reload(struct amm_server *s);
+/* The same checked changes the API makes, for the host (the in-game tab). Each takes the server lock. */
+int amm_server_select(struct amm_server *s, const char *feature, const char *ref, char *err);
+int amm_server_value(struct amm_server *s, const char *ref, long value, char *err);
+/* the lock that guards s->ctx and settings.json (held while a request is handled) */
+void amm_server_lock(struct amm_server *s);
+void amm_server_unlock(struct amm_server *s);
 /* Serves forever on port (bind_any: every interface, else 127.0.0.1). */
 int amm_server_run(struct amm_server *s, int port, int bind_any);

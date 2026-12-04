@@ -22,8 +22,9 @@ The full standard: [SPEC.md](SPEC.md).
 Foundation (offline): manifests, registry, feature grouping and selection, overlap checks, the memory allocator,
 placeholders, the apply/verify/revert transaction, the plugin library (install, update, uninstall, enable, disable),
 the catalog store, and the manager's UI. Every ported fix is checked
-byte for byte against a GTA VI 01.002.001 memory image. The PS5 host (attaching to the game at launch, applying the chosen
-fixes, live toggles, serving this UI from the console) is the next milestone.
+byte for byte against a GTA VI 01.002.001 memory image. The PS5 host (`make ps5` → `bin/amalgam-mm.elf`) applies the chosen fixes as GTA VI starts,
+switches live fixes while you play, serves this UI on port 6170, and adds a **Mods** tab to the game's own
+Settings, built from your plugins and kept in step with the web UI. Frame generation's helpers are next.
 
 | Plugin | Fixes | Source |
 | --- | --- | --- |

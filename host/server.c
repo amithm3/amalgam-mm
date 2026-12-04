@@ -16,6 +16,7 @@
 #include "ui_html.h"
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -72,6 +73,31 @@ static int settings_change(struct amm_server *s, struct json *cfg, char *err) {
   }
   free(old); free(text);
   return rc;
+}
+
+static pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
+void amm_server_lock(struct amm_server *s) { (void)s; pthread_mutex_lock(&g_mx); }
+void amm_server_unlock(struct amm_server *s) { (void)s; pthread_mutex_unlock(&g_mx); }
+
+static int select_locked(struct amm_server *s, const char *feature, const char *ref, char *err) {
+  struct json *cfg = settings_load(s);
+  json_set(json_obj(cfg, "select"), feature, json_new_str(ref));
+  int rc = settings_change(s, cfg, err);
+  json_free(cfg);
+  return rc;
+}
+static int value_locked(struct amm_server *s, const char *ref, double v, char *err) {
+  struct json *cfg = settings_load(s);
+  json_set(json_obj(cfg, "values"), ref, json_new_num(v));
+  int rc = settings_change(s, cfg, err);
+  json_free(cfg);
+  return rc;
+}
+int amm_server_select(struct amm_server *s, const char *feature, const char *ref, char *err) {
+  pthread_mutex_lock(&g_mx); int rc = select_locked(s, feature, ref, err); pthread_mutex_unlock(&g_mx); return rc;
+}
+int amm_server_value(struct amm_server *s, const char *ref, long value, char *err) {
+  pthread_mutex_lock(&g_mx); int rc = value_locked(s, ref, (double)value, err); pthread_mutex_unlock(&g_mx); return rc;
 }
 
 /* drops every selection and value that names a plugin (after uninstalling it) */
@@ -135,11 +161,11 @@ static int api(struct amm_server *s, const char *method, const char *path, const
   if (!strcmp(path, "/api/select")) {
     const char *f = json_str(req, "feature"), *ref = json_str(req, "ref");
     if (!f || !ref) snprintf(err, sizeof err, "need feature and ref");
-    else { json_set(json_obj(cfg, "select"), f, json_new_str(ref)); rc = settings_change(s, cfg, err); snprintf(m, sizeof m, "%s: %s", f, ref); }
+    else { rc = select_locked(s, f, ref, err); snprintf(m, sizeof m, "%s: %s", f, ref); }
   } else if (!strcmp(path, "/api/value")) {
     const char *ref = json_str(req, "ref"); struct json *v = json_get(req, "value");
     if (!ref || !v || (v->type != J_NUM && v->type != J_BOOL)) snprintf(err, sizeof err, "need ref and a numeric value");
-    else { json_set(json_obj(cfg, "values"), ref, json_new_num(v->num)); rc = settings_change(s, cfg, err); snprintf(m, sizeof m, "%s = %g", ref, v->num); }
+    else { rc = value_locked(s, ref, v->num, err); snprintf(m, sizeof m, "%s = %g", ref, v->num); }
   } else if (!strcmp(path, "/api/plugin")) {
     const char *id = json_str(req, "id"); struct json *en = json_get(req, "enabled");
     if (!id || !en || en->type != J_BOOL) snprintf(err, sizeof err, "need id and enabled");
@@ -233,7 +259,10 @@ static void handle(struct amm_server *s, int fd) {
   if (!strcmp(method, "GET") && (!strcmp(path, "/") || !strcmp(path, "/index.html")))
     respond(fd, 200, "text/html; charset=utf-8", (const char *)UI_HTML, sizeof UI_HTML - 1);
   else if (!strncmp(path, "/api/", 5)) {
-    char *reply = NULL; int code = api(s, method, path, body, &reply);
+    char *reply = NULL;
+    pthread_mutex_lock(&g_mx);
+    int code = api(s, method, path, body, &reply);
+    pthread_mutex_unlock(&g_mx);
     if (reply) respond(fd, code, "application/json", reply, strlen(reply));
     else respond(fd, code, "text/plain", "", 0);
     free(reply);

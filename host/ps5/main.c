@@ -12,6 +12,7 @@
 #include "../../core/json.h"
 #include "app_info.h"
 #include "bundle.h"
+#include "tab.h"
 #include <errno.h>
 #include <pthread.h>
 #include <signal.h>
@@ -43,6 +44,9 @@ int sceKernelSetProcessName(const char *name);
 static struct amm_server g_srv;
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pid_t g_pid;          /* the running game the host patched, 0 when none */
+/* changes are summed and notified once, after 1.5 s without new ones (a slider moved step by step is one message) */
+static int g_n_now, g_n_later, g_n_failed;
+static struct timespec g_n_last;
 static FILE *g_log;
 
 static void logf_(const char *fmt, ...) {
@@ -105,52 +109,111 @@ static int write_file(const char *path, const char *text) {
   if (fclose(f)) bad = 1;
   return bad || rename(tmp, path) ? -1 : 0;
 }
+/* The registry and the bundled plugins follow the host: each start writes the host's version of every bundled plugin
+ * that is installed. plugins/.seeded lists the ids already offered, so a plugin the user uninstalled stays out. */
+static int seeded(const char *id) {
+  FILE *f = fopen(DIR_DATA "/plugins/.seeded", "r"); char line[128]; int found = 0;
+  if (!f) return 0;
+  while (fgets(line, sizeof line, f)) { line[strcspn(line, "\r\n")] = 0; if (!strcmp(line, id)) found = 1; }
+  fclose(f);
+  return found;
+}
 static void seed(void) {
   mkdir(DIR_DATA, 0755); mkdir(DIR_DATA "/registry", 0755); mkdir(DIR_DATA "/plugins", 0755);
-  int first = access(DIR_DATA "/plugins/.seeded", F_OK) != 0;
   for (int i = 0; i < BUNDLE_N; i++) {
-    if (BUNDLE[i].seed_once && !first) continue;
+    char id[96] = "";
+    if (BUNDLE[i].seed_once) {   /* plugins/<id>/manifest.json */
+      const char *p = BUNDLE[i].path + 8, *sl = strchr(p, '/');
+      snprintf(id, sizeof id, "%.*s", sl ? (int)(sl - p) : 0, p);
+      char dirp[256]; snprintf(dirp, sizeof dirp, DIR_DATA "/plugins/%s", id);
+      if (strcmp(id, "amalgam-mm") && seeded(id) && access(dirp, F_OK)) continue;   /* uninstalled by the user */
+    }
     char path[512]; snprintf(path, sizeof path, DIR_DATA "/%s", BUNDLE[i].path);
     char dir[512]; snprintf(dir, sizeof dir, "%s", path); char *sl = strrchr(dir, '/'); if (sl) { *sl = 0; mkdir(dir, 0755); }
-    if (write_file(path, BUNDLE[i].data)) logf_("seed: cannot write %s", path);
+    if (write_file(path, BUNDLE[i].data)) { logf_("seed: cannot write %s", path); continue; }
+    if (id[0] && !seeded(id)) {
+      FILE *m = fopen(DIR_DATA "/plugins/.seeded", "a"); if (m) { fprintf(m, "%s\n", id); fclose(m); }
+      logf_("installed bundled plugin %s", id);
+    }
   }
-  if (first) { FILE *m = fopen(DIR_DATA "/plugins/.seeded", "w"); if (m) fclose(m); logf_("first start: bundled plugins installed"); }
 }
 
 /* ---------- live changes from the UI ---------- */
 
+/* the last known choice of each fix, so "at the next game start" counts only what just changed */
+static struct { char ref[160]; int active; } g_seen[256];
+static int g_nseen;
+static int choice_changed(const struct amm_fix *F) {
+  char ref[160]; snprintf(ref, sizeof ref, "%s/%s", F->plugin->id, F->id);
+  for (int i = 0; i < g_nseen; i++) if (!strcmp(g_seen[i].ref, ref)) {
+    int ch = g_seen[i].active != F->active; g_seen[i].active = F->active; return ch;
+  }
+  if (g_nseen < 256) { snprintf(g_seen[g_nseen].ref, sizeof g_seen[0].ref, "%s", ref); g_seen[g_nseen++].active = F->active; }
+  return 0;
+}
+
 /* called by the server after a change was accepted; switches live fixes in the running game */
 static int on_change(struct amm_server *s, char *err) {
   (void)err;
+  /* one entry per feature touched by this change: a version switch (old off, new on) counts once; a feature is
+   * "next launch" if any part of it waits for the next start, "failed" if any live write failed */
+  enum { NOW = 1, LATER = 2, FAILED = 3 };
+  struct { const char *feature; int status; } touched[64]; int nt = 0;
+#define TOUCH(f, st) do { int _k = 0; for (; _k < nt && strcmp(touched[_k].feature, (f)); _k++); \
+    if (_k == nt && nt < 64) { touched[nt].feature = (f); touched[nt].status = 0; nt++; } \
+    if (_k < 64 && touched[_k].status < (st)) touched[_k].status = (st); } while (0)
   pthread_mutex_lock(&g_lock);
   pid_t pid = g_pid;
-  int changed = 0, later = 0, failed = 0;
-  if (pid > 0) {
-    struct amm_mem_io io = {&pid, io_read, io_write};
-    for (int i = 0; i < s->ctx.nplugins; i++)
-      for (int k = 0; k < s->ctx.plugins[i].nfixes; k++) {
-        struct amm_fix *F = &s->ctx.plugins[i].fixes[k];
-        if (F->service_elf) continue;
-        int st = amm_fix_state(F, &io);
-        if (st < 0 || st == F->active) continue;   /* already right, or not ours to touch */
-        int movable = 0;
-        for (int m = 0; m < F->nmems; m++) if (!F->mems[m].pinned) movable = 1;
-        if (F->apply == AMM_LAUNCH || movable) { later++; continue; }
-        char e[AMM_ERR] = "";
-        int paused = F->apply == AMM_PAUSED && !kill(pid, SIGSTOP);
-        if (paused) usleep(2000);
-        int rc = F->active ? amm_fix_apply(F, &io, e) : amm_fix_revert(F, &io, e);
-        if (paused) kill(pid, SIGCONT);
-        if (rc) { failed++; logf_("live: %s", e); } else { changed++; logf_("live: %s/%s %s", F->plugin->id, F->id, F->active ? "on" : "off"); }
-      }
-    if (changed || later || failed) {
-      char m[200]; snprintf(m, sizeof m, "Amalgam MM: %d change%s applied now%s%s", changed, changed == 1 ? "" : "s",
-                            later ? ", the rest at the next game launch" : "", failed ? " (some failed, see host.log)" : "");
-      notify(m);
+  struct amm_mem_io io = {&pid, io_read, io_write};
+  static int changed_now[64][64];   /* per plugin/fix: did its choice change in this call */
+  for (int i = 0; i < s->ctx.nplugins && i < 64; i++)
+    for (int k = 0; k < s->ctx.plugins[i].nfixes && k < 64; k++) changed_now[i][k] = choice_changed(&s->ctx.plugins[i].fixes[k]);
+  /* two passes: versions being switched off first, then the ones switched on, so a new version that patches the
+   * same bytes as the old one finds them stock */
+  for (int pass = 0; pass < 2; pass++)
+  for (int i = 0; i < s->ctx.nplugins && i < 64; i++)
+    for (int k = 0; k < s->ctx.plugins[i].nfixes && k < 64; k++) {
+      struct amm_fix *F = &s->ctx.plugins[i].fixes[k];
+      int ch = changed_now[i][k];
+      if (F->active != pass) continue;   /* pass 0: fixes that should be off; pass 1: fixes that should be on */
+      if (pid <= 0 || F->service_elf) { if (ch && pid > 0) TOUCH(F->feature, LATER); continue; }
+      int st = amm_fix_state(F, &io);
+      if (st < 0 || st == F->active) continue;   /* already right, or not ours to touch */
+      if (F->apply == AMM_LAUNCH) { if (ch) TOUCH(F->feature, LATER); continue; }
+      char e[AMM_ERR] = "";
+      int paused = F->apply == AMM_PAUSED && !kill(pid, SIGSTOP);
+      if (paused) usleep(2000);
+      int rc = F->active ? amm_fix_apply(F, &io, e) : amm_fix_revert(F, &io, e);
+      if (paused) kill(pid, SIGCONT);
+      if (rc) { TOUCH(F->feature, FAILED); logf_("live: %s", e); }
+      else { TOUCH(F->feature, NOW); logf_("live: %s/%s %s", F->plugin->id, F->id, F->active ? "on" : "off"); }
     }
+#undef TOUCH
+  for (int t = 0; t < nt; t++) {
+    if (touched[t].status == NOW) g_n_now++; else if (touched[t].status == LATER) g_n_later++; else if (touched[t].status == FAILED) g_n_failed++;
   }
+  if (nt) clock_gettime(CLOCK_MONOTONIC, &g_n_last);
   pthread_mutex_unlock(&g_lock);
   return 0;   /* a live write that fails never undoes the saved choice: it applies at the next launch */
+}
+
+/* from the watcher loop: one notification for the changes of the last moments */
+static void notify_pending(void) {
+  pthread_mutex_lock(&g_lock);
+  struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+  long ms = (now.tv_sec - g_n_last.tv_sec) * 1000L + (now.tv_nsec - g_n_last.tv_nsec) / 1000000L;
+  if ((g_n_now || g_n_later || g_n_failed) && ms >= 1500) {
+    char m[200]; size_t o = 0;
+    if (g_n_now) o += (size_t)snprintf(m + o, sizeof m - o, "%d change%s applied", g_n_now, g_n_now == 1 ? "" : "s");
+    if (g_n_later) o += (size_t)snprintf(m + o, sizeof m - o, "%s%d at the next game start", o ? ", " : "", g_n_later);
+    if (g_n_failed) o += (size_t)snprintf(m + o, sizeof m - o, "%s%d could not be applied (see host.log)", o ? ", " : "", g_n_failed);
+    char full[240]; snprintf(full, sizeof full, "Amalgam MM: %s", m);
+    g_n_now = g_n_later = g_n_failed = 0;
+    pthread_mutex_unlock(&g_lock);
+    notify(full);
+    return;
+  }
+  pthread_mutex_unlock(&g_lock);
 }
 
 static void *serve(void *arg) {
@@ -177,8 +240,15 @@ static void patch_launch(pid_t pid) {
        amm_detect_build(&c, &io, err) || amm_resolve(&c, DIR_DATA "/settings.json", err) || amm_layout(&c, err) ||
        amm_apply(&c, &io, err);
   for (int i = 0; i < c.nplugins; i++) for (int k = 0; k < c.plugins[i].nfixes; k++)
-    if (c.plugins[i].fixes[k].active && !c.plugins[i].fixes[k].service_elf) n++;
+    if (c.plugins[i].fixes[k].active && (!c.plugins[i].fixes[k].service_elf || !strcmp(c.plugins[i].fixes[k].service_elf, "builtin"))) n++;
+  int tab_rows = 0; char tab_err[AMM_ERR] = "";
+  if (!rc) for (int i = 0; i < c.nplugins; i++) for (int k = 0; k < c.plugins[i].nfixes; k++) {
+    const struct amm_fix *F = &c.plugins[i].fixes[k];
+    if (F->active && !strcmp(F->feature, "manager.settings_tab")) tab_rows = tab_install(&c, &io, tab_err);
+  }
   kill(pid, SIGCONT);
+  if (tab_rows > 0) { logf_("game %d: Mods tab installed in Settings (%d rows)", pid, tab_rows); tab_save(DIR_DATA "/tab_rows.bin", pid); }
+  else if (tab_err[0]) logf_("game %d: Mods tab not installed: %s", pid, tab_err);
   pthread_mutex_lock(&g_lock);
   g_pid = rc ? 0 : pid;
   if (rc) snprintf(g_srv.game, sizeof g_srv.game, "GTA VI running: nothing applied");
@@ -189,7 +259,7 @@ static void patch_launch(pid_t pid) {
     logf_("game %d: build %s, %d fixes applied", pid, c.build->id, n);
     for (int i = 0; i < c.nplugins; i++) for (int k = 0; k < c.plugins[i].nfixes; k++) {
       const struct amm_fix *F = &c.plugins[i].fixes[k];
-      if (F->active) logf_("  %s/%s%s", F->plugin->id, F->id, F->service_elf ? " (needs its helper: not started in host v0)" : "");
+      if (F->active) logf_("  %s/%s%s", F->plugin->id, F->id, F->service_elf && strcmp(F->service_elf, "builtin") ? " (needs its helper: not started in host v0)" : "");
     }
     char m[160]; snprintf(m, sizeof m, "Amalgam MM: %d fix%s applied", n, n == 1 ? "" : "es"); notify(m);
   }
@@ -202,10 +272,13 @@ int main(void) {
   g_log = fopen(DIR_DATA "/host.log", "a");
   seed();
   logf_("Amalgam Mod Manager host %s", AMM_VERSION);
+  tab_probe = access(DIR_DATA "/tab_probe", F_OK) == 0;
+  if (tab_probe) logf_("tab probe on: rows with several versions are list widgets; attribute queries are logged");
   g_srv.registry = DIR_DATA "/registry"; g_srv.plugins = DIR_DATA "/plugins"; g_srv.settings = DIR_DATA "/settings.json";
   g_srv.on_change = on_change;
   snprintf(g_srv.game, sizeof g_srv.game, "Waiting for GTA VI");
   if (amm_server_reload(&g_srv)) logf_("setup: %s", g_srv.error);
+  for (int i = 0; i < g_srv.ctx.nplugins; i++) for (int k = 0; k < g_srv.ctx.plugins[i].nfixes; k++) choice_changed(&g_srv.ctx.plugins[i].fixes[k]);
   pthread_t th;
   if (pthread_create(&th, NULL, serve, NULL)) { logf_("cannot start the web thread"); return 1; }
   notify("Amalgam Mod Manager ready: port 6170");
@@ -216,15 +289,34 @@ int main(void) {
     snprintf(g_srv.game, sizeof g_srv.game, "GTA VI running (started before the manager): live changes only");
     pthread_mutex_unlock(&g_lock);
     logf_("game %d already running: adopted for live changes; launch fixes apply at its next start", last);
+    { pid_t p2 = last; struct amm_mem_io io = {&p2, io_read, io_write}; int r = tab_reattach(DIR_DATA "/tab_rows.bin", last, &io);
+      if (r > 0) logf_("game %d: reconnected to its Mods tab (%d rows)", last, r); else logf_("game %d: its Mods tab (if any) is not connected; restart the game to use it", last); }
     notify("Amalgam MM: GTA VI already running. Live changes work now; launch fixes apply next start");
   }
   for (;;) {
     pid_t pid = find_game();
     if (pid > 0 && pid != last) { last = pid; logf_("game %d started", pid); patch_launch(pid); }
+    notify_pending();
+    if (pid > 0 && pid == last) {   /* the Mods tab and the manager stay in step */
+      pid_t p2 = pid; struct amm_mem_io io = {&p2, io_read, io_write};
+      tab_sync(&g_srv, &io);
+      if (tab_probe) {   /* research: which attributes the game asks our rows for */
+        uint32_t ids[64], callers[64]; int rows[64]; int n = tab_queries(&io, ids, rows, callers, 64);
+        static uint64_t seen[256];   /* log each (attribute, caller) once */
+        for (int i = 0; i < n; i++) {
+          uint64_t key = ((uint64_t)callers[i] << 32) | ids[i]; int dup = 0;
+          for (int k = 0; k < 256 && seen[k]; k++) if (seen[k] == key + 1) dup = 1;
+          if (dup) continue;
+          for (int k = 0; k < 256; k++) if (!seen[k]) { seen[k] = key + 1; break; }
+          logf_("tab probe: attribute %#x asked from %#x (row %d)", ids[i], callers[i], rows[i]);
+        }
+      }
+    }
     if (pid <= 0 && last) {
+      tab_forget();
       pthread_mutex_lock(&g_lock); g_pid = 0; snprintf(g_srv.game, sizeof g_srv.game, "Waiting for GTA VI"); pthread_mutex_unlock(&g_lock);
       logf_("game %d closed", last); last = 0;
     }
-    usleep(pid > 0 ? 500000 : 2000);
+    usleep(pid > 0 ? (tab_probe ? 50000 : 500000) : 2000);
   }
 }

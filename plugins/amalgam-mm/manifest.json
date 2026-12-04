@@ -1,0 +1,69 @@
+{
+  "standard": 1,
+  "id": "amalgam-mm",
+  "name": "Amalgam Mod Manager",
+  "short": "Manager",
+  "author": "amithm3",
+  "license": "GPL-3.0",
+  "version": "built in",
+  "credits": "The in-game tab follows Amalgam's Graphics tab (https://github.com/amithm3/amalgam), which implemented independently the Settings-tab mechanism VI-Patch by ZiZc3 showed.",
+  "builds": [
+    "01.002.001"
+  ],
+  "fixes": [
+    {
+      "id": "settings-tab",
+      "feature": "manager.settings_tab",
+      "label": "Mods tab in Settings",
+      "apply": "launch",
+      "default": true,
+      "description": "A Mods tab in GTA VI's own Settings, built at game start from your plugins: pick versions and change settings without leaving the game.",
+      "service": {
+        "elf": "builtin",
+        "source": "https://github.com/amithm3/amalgam-mod-manager"
+      },
+      "claims": [
+        {
+          "rva": "0x8f69380",
+          "len": 128,
+          "what": "tab code (text lookup, rows)"
+        },
+        {
+          "rva": "0x8f69580",
+          "len": 320,
+          "what": "tab code (tab, strings, attributes)"
+        },
+        {
+          "rva": "0xa3eda40",
+          "len": 6592,
+          "what": "tab text, rows and tables"
+        },
+        {
+          "rva": "0xe7c5500",
+          "len": 2816,
+          "what": "tab values and row members"
+        },
+        {
+          "rva": "0x1f6b348",
+          "orig": "4155415453",
+          "what": "text lookup hook"
+        },
+        {
+          "rva": "0x51d2085",
+          "orig": "ff9080000000",
+          "what": "tab bar hook"
+        },
+        {
+          "rva": "0x52bf075",
+          "orig": "418b94241c020000",
+          "what": "settings registry hook"
+        },
+        {
+          "rva": "0x52e964a",
+          "orig": "b102",
+          "what": "settings flag"
+        }
+      ]
+    }
+  ]
+}
