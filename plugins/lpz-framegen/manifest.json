@@ -164,9 +164,10 @@
         }
       ],
       "excludes": [
-        "system.close_fix",
+        "display.output_res",
         "postfx.no_motion_blur",
-        "render.scale"
+        "render.scale",
+        "system.close_fix"
       ]
     },
     {

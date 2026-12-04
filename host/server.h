@@ -12,6 +12,9 @@ struct amm_server {
   int (*on_change)(struct amm_server *s, char *err);   /* host hook: apply a changed selection to a running game */
   struct { uint64_t start, end; } avoid[32];   /* copied into every load: memory the allocator must not use */
   int navoid;
+  /* set once the host has proven it can map executable memory into this game on this firmware: the selection checks
+   * then count on that extra space, so a big loadout can be chosen before launch (the host maps it for real then). */
+  int xmem_proven; uint64_t xmem_size;
 };
 
 /* (Re)loads everything; s->error says what is wrong, if anything. 0 when the setup can be applied. */

@@ -63,7 +63,8 @@ static void prov_name(char *out, size_t n, struct amm_fix *const *prov, int np, 
   snprintf(out, n, "%s%s%s", prov[i]->plugin->short_name, *extra ? " " : "", extra);
 }
 
-static const char *const CATS[] = {"Performance", "Visual", "Game", "Graphics", "Camera", "Other"};
+/* in-game order: what people change while playing first; launch-only graphics tweaks last (they also live in the web UI) */
+static const char *const CATS[] = {"Performance", "Visual", "Characters", "Game", "Display", "Camera", "Graphics", "Other"};
 
 /* row value from the manager's current state (under the server lock) */
 static uint32_t row_value(const struct amm_ctx *c, const struct row *r) {
@@ -155,7 +156,7 @@ static int tab_build(const struct amm_ctx *c, const struct amm_mem_io *io, char 
     }
   }
   if (!g_nrows) { snprintf(err, AMM_ERR, "no features to show"); goto out; }
-  int used_cat[8] = {0};
+  int used_cat[16] = {0};
   for (int i = 0; i < g_nrows; i++) used_cat[sec_of[i]] = 1;
   for (int ci = 0; ci < (int)(sizeof CATS / sizeof *CATS); ci++) if (used_cat[ci]) {
     char k[48]; snprintf(k, sizeof k, "amm_sec_%s", CATS[ci]);

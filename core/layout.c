@@ -11,7 +11,7 @@
 
 int amm_hex(const char *h, uint8_t *out, size_t max);
 
-struct claim { uint64_t start, end; const struct amm_fix *fix; const char *what; };
+struct claim { uint64_t start, end; const struct amm_fix *fix; const char *what; const struct amm_patch *patch; };
 struct claims { struct claim *v; int n, cap; };
 
 static int claim_add(struct claims *cl, uint64_t s, uint64_t e, const struct amm_fix *f, const char *what) {
@@ -20,7 +20,7 @@ static int claim_add(struct claims *cl, uint64_t s, uint64_t e, const struct amm
     if (!v) return -1;
     cl->v = v; cl->cap = cap;
   }
-  cl->v[cl->n++] = (struct claim){s, e, f, what};
+  cl->v[cl->n++] = (struct claim){s, e, f, what, NULL};
   return 0;
 }
 /* first claim by another fix that overlaps [s, e); a fix's own ranges may overlap (a service area around its cave) */
@@ -28,9 +28,9 @@ static const struct claim *overlap(const struct claims *cl, uint64_t s, uint64_t
   for (int i = 0; i < cl->n; i++) if ((!self || cl->v[i].fix != self) && s < cl->v[i].end && cl->v[i].start < e) return &cl->v[i];
   return NULL;
 }
-static int in_region(const struct amm_build *B, enum amm_kind k, uint64_t s, uint64_t e) {
-  for (int i = 0; i < B->nregions; i++)
-    if (B->regions[i].kind == k && s >= B->regions[i].start && e <= B->regions[i].end) return 1;
+static int in_region(const struct amm_region *R, int nr, enum amm_kind k, uint64_t s, uint64_t e) {
+  for (int i = 0; i < nr; i++)
+    if (R[i].kind == k && s >= R[i].start && e <= R[i].end) return 1;
   return 0;
 }
 
@@ -127,12 +127,48 @@ static int resolve(const struct amm_fix *F, const char *tmpl, uint64_t at, uint8
 
 static const char *fixname(const struct amm_fix *f, char *b, size_t n) { snprintf(b, n, "%s/%s (%s)", f->plugin->id, f->id, f->label); return b; }
 
+static int identical(const struct amm_patch *a, const struct amm_patch *b) {   /* same bytes to the same bytes */
+  return a->rva == b->rva && a->len == b->len && !memcmp(a->orig, b->orig, a->len) && !strchr(a->tmpl, '{') &&
+         !strcmp(a->tmpl, b->tmpl);
+}
+/* rings of identical patches across all fixes (active or not: a revert must know about twins that stay on) */
+static void link_twins(struct amm_ctx *c) {
+  for (int i = 0; i < c->nplugins; i++)
+    for (int k = 0; k < c->plugins[i].nfixes; k++)
+      for (int x = 0; x < c->plugins[i].fixes[k].npatches; x++) {
+        struct amm_patch *P = &c->plugins[i].fixes[k].patches[x];
+        P->twin = NULL; P->owner = &c->plugins[i].fixes[k];
+      }
+  for (int i = 0; i < c->nplugins; i++)
+    for (int k = 0; k < c->plugins[i].nfixes; k++)
+      for (int x = 0; x < c->plugins[i].fixes[k].npatches; x++) {
+        struct amm_patch *P = &c->plugins[i].fixes[k].patches[x];
+        if (P->twin) continue;
+        struct amm_patch *last = P;
+        for (int i2 = 0; i2 < c->nplugins; i2++)
+          for (int k2 = 0; k2 < c->plugins[i2].nfixes; k2++) {
+            if (&c->plugins[i2].fixes[k2] == P->owner) continue;
+            for (int x2 = 0; x2 < c->plugins[i2].fixes[k2].npatches; x2++) {
+              struct amm_patch *Q = &c->plugins[i2].fixes[k2].patches[x2];
+              if (!Q->twin && identical(P, Q)) { last->twin = Q; last = Q; }
+            }
+          }
+        if (last != P) last->twin = P;
+      }
+}
+
 int amm_layout(struct amm_ctx *c, char *err) {
   if (!c->build) return E("no game build selected");
+  link_twins(c);
   const struct amm_build *B = c->build;
   struct claims cl = {0};
   int rc = 0;
   char a[200], b[200];
+  /* the build's fixed slack, plus any extra regions the host mapped into the game this launch */
+  c->out_of_space = 0;
+  struct amm_region REG[32]; int NR = 0;
+  for (int i = 0; i < B->nregions && NR < 32; i++) REG[NR++] = B->regions[i];
+  for (int i = 0; i < c->nextra && NR < 32; i++) REG[NR++] = c->extra[i];
 
   /* 1. fixed claims: patches and pinned memory */
   for (int i = 0; i < c->nplugins && !rc; i++)
@@ -141,9 +177,15 @@ int amm_layout(struct amm_ctx *c, char *err) {
       if (!F->active) continue;
       for (int x = 0; x < F->npatches && !rc; x++) {
         const struct amm_patch *P = &F->patches[x];
-        const struct claim *o = overlap(&cl, P->rva, P->rva + P->len, F);
+        const struct claim *o = NULL; int shared = 0;   /* the same write as a fix already on is shared, anything else clashes */
+        for (int q = 0; q < cl.n && !o; q++)
+          if (cl.v[q].fix != F && P->rva < cl.v[q].end && cl.v[q].start < P->rva + P->len) {
+            if (cl.v[q].patch && identical(cl.v[q].patch, P)) shared = 1; else o = &cl.v[q];
+          }
+        if (!o && shared) continue;
         if (o) rc = E("conflict: %s and %s both change 0x%llx", fixname(F, a, sizeof a), fixname(o->fix, b, sizeof b), (unsigned long long)(P->rva > o->start ? P->rva : o->start));
         else if (claim_add(&cl, P->rva, P->rva + P->len, F, "patch")) rc = E("out of memory");
+        else cl.v[cl.n - 1].patch = P;
       }
       for (int x = 0; x < F->nclaims && !rc; x++) {
         const struct amm_claim *C = &F->claims[x];
@@ -155,7 +197,7 @@ int amm_layout(struct amm_ctx *c, char *err) {
       for (int x = 0; x < F->nmems && !rc; x++) {
         struct amm_mem *M = &F->mems[x];
         if (!M->pinned) continue;
-        if (!in_region(B, M->kind, M->at, M->at + M->size))
+        if (!in_region(REG, NR, M->kind, M->at, M->at + M->size))
           rc = E("%s: pinned memory %s at 0x%llx (%zu bytes) is outside the build's free %s regions", fixname(F, a, sizeof a), M->name, (unsigned long long)M->at, M->size, amm_kind_name(M->kind));
         else {
           const struct claim *o = overlap(&cl, M->at, M->at + M->size, F);
@@ -176,8 +218,8 @@ int amm_layout(struct amm_ctx *c, char *err) {
         struct amm_mem *M = &F->mems[x];
         if (M->pinned) continue;
         int placed = 0;
-        for (int r = 0; r < B->nregions && !placed; r++) {
-          const struct amm_region *R = &B->regions[r];
+        for (int r = 0; r < NR && !placed; r++) {
+          const struct amm_region *R = &REG[r];
           if (R->kind != M->kind) continue;
           uint64_t s = (R->start + M->align - 1) & ~(uint64_t)(M->align - 1);
           while (s + M->size <= R->end) {
@@ -186,7 +228,32 @@ int amm_layout(struct amm_ctx *c, char *err) {
             s = (o->end + M->align - 1) & ~(uint64_t)(M->align - 1);
           }
         }
-        if (!placed) rc = E("%s: no room for %zu bytes of %s memory (%s)", fixname(F, a, sizeof a), M->size, amm_kind_name(M->kind), M->name);
+        if (!placed) {   /* say who holds the space, so the user knows what to turn off */
+          if (M->kind == AMM_CODE) c->out_of_space = 1;
+          const struct amm_fix *big[3] = {0}; uint64_t used[3] = {0};
+          for (int q = 0; q < cl.n; q++) {
+            const struct amm_fix *o = cl.v[q].fix; uint64_t u = 0;
+            if (!o || o == F) continue;
+            for (int r = 0; r < NR; r++) if (REG[r].kind == M->kind) {
+              uint64_t s0 = cl.v[q].start > REG[r].start ? cl.v[q].start : REG[r].start;
+              uint64_t e0 = cl.v[q].end < REG[r].end ? cl.v[q].end : REG[r].end;
+              if (e0 > s0) u += e0 - s0;
+            }
+            if (!u) continue;
+            int slot = -1;
+            for (int z = 0; z < 3; z++) if (big[z] == o) slot = z;
+            if (slot >= 0) { used[slot] += u; continue; }
+            for (int z = 0; z < 3; z++) if (!big[z] || u > used[z]) {
+              for (int y = 2; y > z; y--) { big[y] = big[y - 1]; used[y] = used[y - 1]; }
+              big[z] = o; used[z] = u; break;
+            }
+          }
+          char who[300] = ""; size_t w = 0;
+          for (int z = 0; z < 3 && big[z]; z++)
+            w += (size_t)snprintf(who + w, w < sizeof who ? sizeof who - w : 0, "%s%s %s (%llu B)", z ? ", " : "", big[z]->plugin->short_name, big[z]->label, (unsigned long long)used[z]);
+          rc = E("%s doesn't fit: the game has no free %s space left for its %zu bytes. Most is used by %s; turn one off to make room",
+                 fixname(F, a, sizeof a), amm_kind_name(M->kind), M->size, who[0] ? who : "other fixes");
+        }
         else if (claim_add(&cl, M->at, M->at + M->size, F, M->name)) rc = E("out of memory");
       }
     }

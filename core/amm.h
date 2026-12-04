@@ -19,6 +19,10 @@ struct amm_patch {
   uint8_t *orig;            /* stock bytes (len) */
   char *tmpl;               /* new bytes: hex with {placeholders}, resolved by the layout */
   uint8_t *bytes;           /* resolved new bytes (len), after amm_layout */
+  /* Identical writes: another fix (often another mod's port of the same idea) changing the same bytes to the same
+   * bytes shares this patch instead of conflicting. Linked by amm_layout into a ring; NULL when not shared. */
+  struct amm_patch *twin;
+  const struct amm_fix *owner;
 };
 
 struct amm_mem {             /* memory a fix needs: placed by the host unless pinned */
@@ -92,6 +96,10 @@ struct amm_ctx {
   char **feature_labels, **feature_cats;
   struct { uint64_t start, end; } avoid[32];   /* ranges never given to plugins (learned: overwritten at runtime) */
   int navoid;
+  /* extra free regions the host maps into the game at launch (executable memory it allocated and proved runnable),
+   * beyond the fixed slack in the build. Lets the allocator place more code than the game's own slack holds. */
+  struct amm_region extra[4]; int nextra;
+  int out_of_space;   /* amm_layout sets this when a code block would not fit: the host can map more and retry */
 };
 
 /* The game's memory, as the host or a test sees it. Addresses are RVAs (the host adds the base). */

@@ -21,8 +21,10 @@ expect "one default per feature (vignette: first default wins)" 0 "amalgam/no-vi
 both alloc
 expect "allocator places requested memory in the free rodata region" 0 "consts rodata 32 B at 0xa3ef400" -- -p "$T/alloc"
 expect "learned unsafe memory is skipped by the allocator" 0 "consts rodata 32 B at 0xa3ef420" -- -p "$T/alloc" --avoid 0xa3ef400-0xa3ef420
-expect "pinned cave kept at VI-Patch's address" 0 "cave_8f6a400 code 506 B at 0x8f6a400 (pinned)" -- -s tests/select-vi-weather.json
+expect "VI-Patch caves are placed by the manager (first fit in the code region)" 0 "cave_8f6a400 code 506 B at 0x8f69" -- -s tests/select-vi-weather.json
 expect "feature off" 0 "world.weather.dynamic" -- -s tests/select-weather-off.json
+expect "a big loadout (gk FG + No clothing + Mandy + Freecam) does NOT fit in the game's own slack" 1 "doesn't fit" -- -b 01.002.001 -s tests/select-big-loadout.json
+expect "the same loadout fits once the host adds runtime exec memory" 0 "cave_8f69b80 code 1127 B at 0x20000000" -- -b 01.002.001 -s tests/select-big-loadout.json --extra 0x20000000-0x20010000
 both conflict
 expect "overlap between features is refused, naming both" 1 "conflict: vi-patch/no-vignette (No vignette) and test-conflict/bloom" -- -p "$T/conflict"
 both claimconflict
@@ -35,6 +37,9 @@ expect "unknown build is refused" 1 "is not in registry/builds.json" -- -b 9.99
 expect "schema lists providers per feature" 0 "\"feature\":\"world.weather.dynamic\"" -- --schema
 
 if [ -n "${AMM_IMAGE:-}" ]; then
+  expect "identical patches from two fixes are shared, not a conflict" 0 "every active fix verified" -- -i "$AMM_IMAGE" -s tests/select-bloom-flare.json --apply
+  expect "VI-Patch caves move around gk's frame-generation area" 0 "every active fix verified" -- -i "$AMM_IMAGE" -s tests/select-gk-vi-caves.json --apply
+  expect "VI-Patch caves move around ps5-mvfg's areas" 0 "every active fix verified" -- -i "$AMM_IMAGE" -s tests/select-mvfg-vi-caves.json --apply
   expect "image: build detected from the fingerprint" 0 "detected from the image" -- -i "$AMM_IMAGE"
   expect "image: default set is stock and applies, verifies, reverts" 0 "revert: every active fix back to stock" -- -i "$AMM_IMAGE" --apply
   expect "image: Amalgam's dark edges (game constants) apply" 0 "revert: every active fix back to stock" -- -i "$AMM_IMAGE" --apply -s tests/select-amalgam-edges.json

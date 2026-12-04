@@ -1,0 +1,33 @@
+{
+ "select": {
+  "framegen": "gk-lsfg/framegen",
+  "system.close_fix": "off",
+  "world.weather.dynamic": "vi-patch/weather",
+  "postfx.no_motion_blur": "off",
+  "postfx.no_vignette": "off",
+  "graphics.low_shadows": "off",
+  "graphics.low_volumetrics": "off",
+  "graphics.low_reflections": "off",
+  "graphics.low_bvh": "off",
+  "manager.settings_tab": "off",
+  "timing.fps_cap": "off",
+  "render.scale": "off",
+  "postfx.no_bloom": "vi-patch/no-bloom",
+  "postfx.no_dark_edges": "off",
+  "postfx.no_dof": "off",
+  "postfx.no_lens_flare": "off",
+  "boot.skip_intro": "off",
+  "camera.first_person": "off",
+  "character.no_clothing": "vi-patch/no-clothing",
+  "character.lucia_replacement": "off",
+  "render.pro_preset": "off",
+  "content.uncensored": "off",
+  "display.aspect": "off",
+  "camera.freecam": "off",
+  "display.output_res": "off",
+  "render.pro_rt_half": "off",
+  "render.pro_taa2u": "off",
+  "graphics.lod_scale": "off",
+  "ui.fps_counter": "off"
+ }
+}

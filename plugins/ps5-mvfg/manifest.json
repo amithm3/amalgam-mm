@@ -25,6 +25,7 @@
         "note": "auto-baseps5.elf (v0.8), driven through its /data/ps5-fg-* flag files"
       },
       "excludes": [
+        "display.output_res",
         "manager.settings_tab",
         "timing.fps_cap"
       ],

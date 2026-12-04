@@ -33,14 +33,22 @@ static int all_free(const uint8_t *b, size_t n) {   /* zero fill, or int3 paddin
   return z || cc;
 }
 
+static int twin_active(const struct amm_patch *P) {   /* another fix that is on writes these same bytes */
+  for (const struct amm_patch *t = P->twin; t && t != P; t = t->twin) if (t->owner && t->owner->active) return 1;
+  return 0;
+}
+
 int amm_fix_state(const struct amm_fix *F, const struct amm_mem_io *io) {
-  int orig = 1, done = 1;
+  int orig = 1, done = 1, held = 0;
   for (int i = 0; i < F->npatches; i++) {
     const struct amm_patch *P = &F->patches[i]; uint8_t buf[4096];
     if (P->len > sizeof buf || io->read(io->user, P->rva, buf, P->len)) return -1;
+    int is_new = P->bytes && !memcmp(buf, P->bytes, P->len);
+    if (is_new && twin_active(P)) { held++; continue; }   /* written for another fix too: says nothing about this one */
     if (memcmp(buf, P->orig, P->len)) orig = 0;
-    if (!P->bytes || memcmp(buf, P->bytes, P->len)) done = 0;
+    if (!is_new) done = 0;
   }
+  if (held && held == F->npatches && !F->nmems) return F->active ? 1 : 0;   /* only shared bytes: follow the selection */
   for (int i = 0; i < F->nmems && done; i++) {
     const struct amm_mem *M = &F->mems[i]; uint8_t *buf = malloc(M->size);
     if (!buf || io->read(io->user, M->at, buf, M->size)) { free(buf); return -1; }
@@ -182,7 +190,8 @@ int amm_fix_revert(const struct amm_fix *F, const struct amm_mem_io *io, char *e
   if (st < 0) return E("%s/%s (%s): the game code is neither stock nor this fix; left as is", F->plugin->id, F->id, F->label);
   struct journal j = {0};
   for (int x = 0; x < F->npatches; x++)
-    if (put(io, &j, F->patches[x].rva, F->patches[x].orig, F->patches[x].len)) { rollback(io, &j); forget(&j); return E("%s/%s: revert failed; rolled back", F->plugin->id, F->id); }
+    if (!twin_active(&F->patches[x]) &&   /* still needed by another fix that is on: stays */
+        put(io, &j, F->patches[x].rva, F->patches[x].orig, F->patches[x].len)) { rollback(io, &j); forget(&j); return E("%s/%s: revert failed; rolled back", F->plugin->id, F->id); }
   for (int x = 0; x < F->nmems; x++) {
     uint8_t *z = calloc(1, F->mems[x].size);
     int bad = !z || put(io, &j, F->mems[x].at, z, F->mems[x].size);

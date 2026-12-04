@@ -10,7 +10,7 @@
       "license": "GPL-3.0",
       "description": "All 25 VI-Patch 1.9.2 patches: frame rate presets, render resolution, no motion blur/bloom/vignette/dark edges/depth of field/lens flare, skip intro, close fix, two weather fixes, first person, character options, PS5-Pro presets, ultrawide, freecam.",
       "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/vi-patch/manifest.json",
-      "sha256": "40bbc0308ac3a23992f360203ca552518a75eab7441f785b833a1ddd0ab3ef14"
+      "sha256": "60bcda9a538dc8bd87d97627d2eb4547e9c7284673eaf3ba404fa12a7a113c82"
     },
     {
       "id": "hsgod-unlocker",
@@ -40,7 +40,7 @@
       "license": "GPL-3.0-or-later",
       "description": "MihawkGen frame generation 30 → 60 on 60 Hz displays, plus LPZ's close, weather, motion blur, vignette and graphics fixes.",
       "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/lpz-framegen/manifest.json",
-      "sha256": "1a83c7bc439e3fa8487d22fec31a9b7f30c85fd81082b1ec08a87c3e9bd38000"
+      "sha256": "d76c423eba91d3d9a4af810e576379f80d97dcaa1998446b4e201ee85d49d957"
     },
     {
       "id": "gk-lsfg",
@@ -50,7 +50,7 @@
       "license": "GPL-3.0",
       "description": "LSFG frame generation 40 → 80 with dynamic render scale on 120 Hz, plus gk's close, weather, motion blur and graphics fixes.",
       "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/gk-lsfg/manifest.json",
-      "sha256": "d7272d5c24bcf2f7c0e26fc30afc2d7b8ff1f9c1b669953ccc68565a36040ab4"
+      "sha256": "e039a64394c1bdb6e7ec393770a246df65e36f9e30c0e957ad6d35329f5ebcdf"
     },
     {
       "id": "ps5-mvfg",
@@ -60,7 +60,7 @@
       "license": "GPL-3.0",
       "description": "ps5-mvfg frame generation (LSFG, FSR3, hybrid, MVFG; base PS5) plus its FPS presets, FPS counter, motion blur, skip intro and close fix.",
       "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/ps5-mvfg/manifest.json",
-      "sha256": "6fe8eed0d0e5f5d37bde603e3f7d3873baf29ec83660ade95a265fb5e31e7e9d"
+      "sha256": "341b0ab79f163e86d864cb84cb809d1110f847027b94d3cff13d925843852f3b"
     }
   ]
 }

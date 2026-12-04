@@ -50,6 +50,12 @@ int amm_server_reload(struct amm_server *s) {
   s->loaded = 1;
   for (int i = 0; i < s->navoid && i < 32; i++) { s->ctx.avoid[i].start = s->avoid[i].start; s->ctx.avoid[i].end = s->avoid[i].end; }
   s->ctx.navoid = s->navoid < 32 ? s->navoid : 32;
+  s->ctx.nextra = 0;
+  if (s->xmem_proven) {   /* the host will map this much executable space at launch; count on it when checking fit */
+    uint64_t sz = s->xmem_size ? s->xmem_size : 0x10000;
+    s->ctx.extra[0] = (struct amm_region){AMM_CODE, 0x20000000, 0x20000000 + sz, NULL};
+    s->ctx.nextra = 1;
+  }
   if (amm_select_build(&s->ctx, s->build ? s->build : s->ctx.builds[0].id, e) ||
       amm_resolve(&s->ctx, s->settings, e) || amm_layout(&s->ctx, e)) return -1;
   return 0;
@@ -79,7 +85,12 @@ static int settings_change(struct amm_server *s, struct json *cfg, char *err) {
 }
 
 static pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
-static const char *x_plural(int n) { return n == 1 ? "it (it applies its own)" : "them (it applies its own)"; }
+static const char *x_plural(int n) { return n == 1 ? "it" : "them"; }
+static int feature_on(const struct amm_ctx *c, const char *feature) {
+  for (int i = 0; i < c->nplugins; i++) for (int k = 0; k < c->plugins[i].nfixes; k++)
+    if (c->plugins[i].fixes[k].active && !strcmp(c->plugins[i].fixes[k].feature, feature)) return 1;
+  return 0;
+}
 
 /* activity ring (own lock: the host adds events while a request holds g_mx) */
 #define NEV 40
@@ -124,14 +135,17 @@ static int select_locked(struct amm_server *s, const char *feature, const char *
     const struct amm_fix *F = &s->ctx.plugins[i].fixes[k]; char r[160];
     snprintf(r, sizeof r, "%s/%s", F->plugin->id, F->id);
     if (strcmp(r, ref)) continue;
-    size_t o = 0;
+    size_t o = 0; int n = 0;
     for (int x = 0; x < F->nexcludes; x++) {
       const char *label = F->excludes[x];
+      int was_on = feature_on(&s->ctx, F->excludes[x]);
       for (int f = 0; f < s->ctx.nfeatures; f++) if (!strcmp(s->ctx.features[f], F->excludes[x])) label = s->ctx.feature_labels[f];
       json_set(json_obj(cfg, "select"), F->excludes[x], json_new_str("off"));
+      if (!was_on) continue;   /* already off: nothing to tell */
+      n++;
       o += (size_t)snprintf(g_also + o, o < sizeof g_also ? sizeof g_also - o : 0, "%s%s", o ? ", " : "", label);
     }
-    if (o && o < sizeof g_also) snprintf(g_also + o, sizeof g_also - o, " turned off: %s can't run with %s", F->plugin->short_name, x_plural(F->nexcludes));
+    if (o && o < sizeof g_also) snprintf(g_also + o, sizeof g_also - o, " turned off: %s can't run with %s", F->plugin->short_name, x_plural(n));
   }
   int rc = settings_change(s, cfg, err);
   json_free(cfg);

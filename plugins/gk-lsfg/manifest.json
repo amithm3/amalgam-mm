@@ -279,6 +279,11 @@
             "service": "sharp"
           }
         }
+      ],
+      "excludes": [
+        "display.output_res",
+        "render.scale",
+        "timing.fps_cap"
       ]
     },
     {

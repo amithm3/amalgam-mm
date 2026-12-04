@@ -58,12 +58,12 @@ engines/mvfg-engine.elf:
 
 host/ps5/tab_code.h: tools/mktab_code.py
 	python3 tools/mktab_code.py $@
-ps5: $(CORE) $(HDRS) host/server.c host/server.h host/ui_html.h host/ps5/main.c host/ps5/bundle.h host/ps5/tab.c host/ps5/tab.h host/ps5/tab_code.h host/ps5/engine.c host/ps5/engine.h host/ps5/engine.S engines/amalgam-engine.elf engines/lpz-engine.elf
+ps5: $(CORE) $(HDRS) host/server.c host/server.h host/ui_html.h host/ps5/main.c host/ps5/bundle.h host/ps5/tab.c host/ps5/tab.h host/ps5/tab_code.h host/ps5/engine.c host/ps5/engine.h host/ps5/engine.S host/ps5/xmem.c host/ps5/xmem.h engines/amalgam-engine.elf engines/lpz-engine.elf
 	@test -n "$(PS5_PAYLOAD_SDK)" || (echo "set PS5_PAYLOAD_SDK"; exit 1)
 	@mkdir -p bin
 	clang --sysroot=$(PS5_PAYLOAD_SDK) -target x86_64-sie-ps5 -isysroot $(PS5_PAYLOAD_SDK) -isystem $(PS5_PAYLOAD_SDK)/target/include \
 	  -L $(PS5_PAYLOAD_SDK)/target/lib -fno-stack-protector -fno-plt -femulated-tls -std=c11 -O2 -Wall -Wextra -Werror \
-	  -DAMM_VERSION='"$(AMM_VERSION)"' -o bin/amalgam-mm.elf $(CORE) host/server.c host/ps5/main.c host/ps5/tab.c host/ps5/engine.c host/ps5/engine.S \
+	  -DAMM_VERSION='"$(AMM_VERSION)"' -o bin/amalgam-mm.elf $(CORE) host/server.c host/ps5/main.c host/ps5/tab.c host/ps5/engine.c host/ps5/xmem.c host/ps5/engine.S \
 	  $(PS5_PAYLOAD_SDK)/target/lib/crt1.o -lc -lkernel_web -lSceLibcInternal -lSceNet -lSceNotification
 
 # UI preview on this machine, over a scratch copy of the plugins and a scratch settings file
@@ -73,6 +73,7 @@ serve: bin/ammserve
 test: bin/ammcheck bin/ammserve
 	tests/run.sh
 	tests/api.sh
+	tests/engine_test.sh
 
 clean:
 	rm -rf bin host/ui_html.h host/ps5/bundle.h host/ps5/tab_code.h .serve

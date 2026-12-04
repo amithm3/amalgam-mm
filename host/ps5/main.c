@@ -1,6 +1,6 @@
 /* Amalgam Mod Manager host for the PS5 (v0: byte fixes; services come later).
  *
- * - Seeds /data/amalgam/ with the registry (every start) and the bundled plugins (first start only, so an uninstall
+ * - Seeds /data/amalgam-mm/ with the registry (every start) and the bundled plugins (first start only, so an uninstall
  *   sticks).
  * - Serves the manager UI and API on port 6170 (every interface) from a second thread.
  * - Watches for GTA VI. As it starts, once its code is mapped, the game is stopped once, the chosen fixes are applied
@@ -14,6 +14,7 @@
 #include "bundle.h"
 #include "tab.h"
 #include "engine.h"
+#include "xmem.h"
 #include <errno.h>
 #include <pthread.h>
 #include <signal.h>
@@ -36,7 +37,7 @@ int sceNotificationSend(int userId, bool isLogged, const char *payload);
 int sceKernelSetProcessName(const char *name);
 
 #define BASE 0x400000ULL
-#define DIR_DATA "/data/amalgam"
+#define DIR_DATA "/data/amalgam-mm"
 #define PORT 6170
 #ifndef AMM_VERSION
 #define AMM_VERSION "dev"
@@ -103,6 +104,24 @@ static pid_t find_game(void) {
   }
   free(buf);
   return found;
+}
+
+/* Other programs that patch GTA VI too: the manager is meant to be its only patcher. Names as those payloads set them. */
+static void foreign_patchers(char *out, size_t n) {
+  static const char *const NAMES[] = {"ViceTuner", "vicetuner", "unlockfps", "gtavi_fps", "ps5-mvfg", "Amalgam.elf", "Amalgam-boot", "Amalgam-fg", "vipatch", "VI-Patch"};
+  const char *own = engine_own_names();
+  int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0}; size_t sz = 0; out[0] = 0;
+  if (sysctl(mib, 4, NULL, &sz, NULL, 0)) return;
+  void *buf = malloc(sz);
+  if (!buf || sysctl(mib, 4, buf, &sz, NULL, 0)) { free(buf); return; }
+  size_t o = 0;
+  for (char *p = buf; p < (char *)buf + sz;) {
+    struct kinfo_proc *ki = (struct kinfo_proc *)p; p += ki->ki_structsize;
+    for (size_t i = 0; i < sizeof NAMES / sizeof *NAMES; i++)
+      if (strstr(ki->ki_comm, NAMES[i]) && !(own && *own && strstr(ki->ki_comm, own)) && !strstr(out, ki->ki_comm) && o < n)
+        o += (size_t)snprintf(out + o, n - o, "%s%s", o ? ", " : "", ki->ki_comm);
+  }
+  free(buf);
 }
 
 /* game memory through the kernel; code pages are made writable for the write and put back */
@@ -223,6 +242,8 @@ static int deferrable(const struct amm_fix *F) {
  * stays off for the rest of the session, and the overwritten range is recorded in avoid.json so the allocator never
  * places plugin data there again. */
 #define AVOID_PATH DIR_DATA "/avoid.json"
+#define XMEM_SIZE 0x10000            /* executable space mapped into the game when its own slack is full */
+#define XMEM_OK_PATH DIR_DATA "/xmem-ok"   /* written once the map+execute self-test passes on this console */
 static char g_tripped[16][160];   /* fixes switched off by the watchdog this session */
 static int g_ntripped;
 static void avoid_load(struct amm_server *s) {
@@ -434,6 +455,24 @@ static void apply_deferred(void) {
   amm_server_unlock(&g_srv);
 }
 
+/* One-shot exec-memory self-test at the deferred window (the game has loaded: the moment proven safe at the pause
+ * menu, unlike early startup which faulted). Gated by the flag file so a launch never does it unless asked. Proves
+ * the console and this timing before the real allocation relies on it. */
+static int g_xmem_tested;
+static void xmem_deferred_test(void) {
+  if (g_xmem_tested || access(DIR_DATA "/xmem-test", F_OK)) return;
+  struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+  long ms = (now.tv_sec - g_launch_ts.tv_sec) * 1000L + (now.tv_nsec - g_launch_ts.tv_nsec) / 1000000L;
+  if (ms < DEFER_MS) return;
+  pthread_mutex_lock(&g_lock); pid_t pid = g_pid; pthread_mutex_unlock(&g_lock);
+  if (pid <= 0) return;
+  g_xmem_tested = 1;
+  char msg[160] = ""; int ok = xmem_selftest(pid, XMEM_SIZE, msg, sizeof msg);
+  logf_("deferred %s", msg[0] ? msg : "extra-memory self-test: no result");
+  amm_server_event(&g_srv, ok ? AMM_EV_INFO : AMM_EV_ERROR, msg);
+  if (ok && !g_srv.xmem_proven) { g_srv.xmem_proven = 1; FILE *mk = fopen(XMEM_OK_PATH, "w"); if (mk) fclose(mk); }
+}
+
 /* from the watcher loop: one notification for the changes of the last moments */
 static void notify_pending(void) {
   char m[400] = ""; size_t o = 0;
@@ -475,6 +514,12 @@ static void *serve(void *arg) {
 
 static void patch_launch(pid_t pid) {
   struct amm_mem_io io = {&pid, io_read, io_write};
+  { char others[256]; foreign_patchers(others, sizeof others);
+    if (others[0]) {
+      char m[400]; snprintf(m, sizeof m, "%s is running and patches the game too: unload it, or fixes may clash", others);
+      logf_("%s", m); amm_server_event(&g_srv, AMM_EV_ERROR, m);
+      char nm[440]; snprintf(nm, sizeof nm, "Amalgam MM: %s", m); notify(nm);
+    } }
   /* wait until the eboot is mapped (the fingerprint's first site reads back non-zero), then stop the game once */
   uint8_t b[16]; int mapped = 0;
   for (int i = 0; i < 20000 && find_game() == pid; i++) {
@@ -482,8 +527,8 @@ static void patch_launch(pid_t pid) {
     usleep(1000);
   }
   if (!mapped) { logf_("game %d: code never mapped; nothing applied", pid); return; }
-  if (kill(pid, SIGSTOP)) { logf_("game %d: could not pause it; nothing applied", pid); return; }
-  usleep(1000);
+  /* Load and lay out while the game still runs (these only read it). Pausing comes just before we write, below:
+   * that keeps the one ptrace step (extra executable memory, if the loadout needs it) off a paused game. */
   struct amm_ctx c = {0}; char err[AMM_ERR] = ""; int n = 0, rc;
   rc = amm_load_registry(&c, DIR_DATA "/registry", err) || amm_load_plugins(&c, DIR_DATA "/plugins", err) ||
        amm_detect_build(&c, &io, err) || amm_resolve(&c, DIR_DATA "/settings.json", err);
@@ -491,6 +536,27 @@ static void patch_launch(pid_t pid) {
     for (int a = 0; a < g_srv.navoid && a < 32; a++) { c.avoid[a].start = g_srv.avoid[a].start; c.avoid[a].end = g_srv.avoid[a].end; }
     c.navoid = g_srv.navoid < 32 ? g_srv.navoid : 32;
     rc = amm_layout(&c, err);
+    int need = rc && c.out_of_space;   /* the game's own slack is full */
+    /* Map executable memory into the game when a loadout needs it. DISABLED at this early launch point: hijacking the
+     * game's main thread to call mmap while it is still starting up faults the game. The allocation must happen once
+     * the game has loaded (redesign pending); until then the manager uses the game's own slack only, as before. */
+    int xmem_launch = access(DIR_DATA "/xmem-at-launch", F_OK) == 0;   /* off unless this flag is created for a test */
+    if (xmem_launch && (need || !g_srv.xmem_proven) && c.nextra == 0) {
+      struct amm_region xr; char xmsg[160] = "";
+      int got = xmem_alloc(pid, XMEM_SIZE, &xr, xmsg, sizeof xmsg);
+      if (xmsg[0]) logf_("%s", xmsg);
+      if (got) {
+        c.extra[c.nextra++] = xr;
+        if (need) { err[0] = 0; rc = amm_layout(&c, err); }   /* now it fits */
+        if (!g_srv.xmem_proven) { g_srv.xmem_proven = 1; FILE *mk = fopen(XMEM_OK_PATH, "w"); if (mk) fclose(mk); }
+        amm_server_event(&g_srv, AMM_EV_INFO, xmsg);
+      }
+      /* if it was needed and we could not get it, rc stays failed and the "doesn't fit" error is reported as before */
+    }
+  }
+  if (!rc) {   /* everything fits: now pause the game to write */
+    if (kill(pid, SIGSTOP)) { rc = -1; snprintf(err, sizeof err, "could not pause the game"); }
+    else usleep(1000);
   }
   pthread_mutex_lock(&g_lock); g_ndeferred = 0; pthread_mutex_unlock(&g_lock);
   if (!rc) {   /* hold back fixes with placed memory until the game has loaded */
@@ -555,6 +621,7 @@ int main(void) {
   g_log = fopen(DIR_DATA "/host.log", "a");
   seed();
   engine_seed();
+  engine_recover();
   logf_("Amalgam Mod Manager host %s", AMM_VERSION);
   tab_probe = access(DIR_DATA "/tab_probe", F_OK) == 0;
   if (tab_probe) logf_("tab probe on: rows with several versions are list widgets; attribute queries are logged");
@@ -562,6 +629,9 @@ int main(void) {
   g_srv.on_change = on_change;
   avoid_load(&g_srv);
   if (g_srv.navoid) logf_("%d unsafe memory range%s learned earlier: not used for plugins", g_srv.navoid, g_srv.navoid == 1 ? "" : "s");
+  g_srv.xmem_size = XMEM_SIZE;
+  g_srv.xmem_proven = access(XMEM_OK_PATH, F_OK) == 0;   /* a past launch proved extra executable memory works here */
+  if (g_srv.xmem_proven) logf_("extra executable memory is available on this console: big loadouts can be selected");
   snprintf(g_srv.game, sizeof g_srv.game, "Waiting for GTA VI");
   if (amm_server_reload(&g_srv)) logf_("setup: %s", g_srv.error);
   for (int i = 0; i < g_srv.ctx.nplugins; i++) for (int k = 0; k < g_srv.ctx.plugins[i].nfixes; k++) choice_changed(&g_srv.ctx.plugins[i].fixes[k]);
@@ -589,6 +659,7 @@ int main(void) {
     pid_t pid = find_game();
     if (pid > 0 && pid != last) { last = pid; logf_("game %d started", pid); patch_launch(pid); }
     apply_deferred();
+    xmem_deferred_test();
     engine_tick();
     if (pid > 0) watchdog();
     notify_pending();
@@ -610,6 +681,7 @@ int main(void) {
     if (pid <= 0 && last) {
       tab_forget();
       pthread_mutex_lock(&g_lock); g_ndeferred = 0; g_ntripped = 0; pthread_mutex_unlock(&g_lock);
+      g_xmem_tested = 0;
       pthread_mutex_lock(&g_lock); g_pid = 0; snprintf(g_srv.game, sizeof g_srv.game, "Waiting for GTA VI"); pthread_mutex_unlock(&g_lock);
       logf_("game %d closed", last); last = 0;
     }

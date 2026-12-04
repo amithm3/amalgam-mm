@@ -88,6 +88,10 @@ int main(int argc, char **argv) {
       char *dash = strchr(argv[++i], '-');
       if (dash) { c.avoid[c.navoid].start = strtoull(argv[i], NULL, 0); c.avoid[c.navoid].end = strtoull(dash + 1, NULL, 0); c.navoid++; }
     }
+    else if (!strcmp(argv[i], "--extra") && i + 1 < argc && c.nextra < 4) {   /* start-end: runtime exec memory the host maps in */
+      char *dash = strchr(argv[++i], '-');
+      if (dash) { c.extra[c.nextra].kind = AMM_CODE; c.extra[c.nextra].start = strtoull(argv[i], NULL, 0); c.extra[c.nextra].end = strtoull(dash + 1, NULL, 0); c.nextra++; }
+    }
     else if (!strcmp(argv[i], "--state-of") && i + 1 < argc) state_of = argv[++i];
     else { fprintf(stderr, "usage: ammcheck [-r registry] [-p plugins] [-s settings.json] [-b build | -i image] [--apply] [--schema]\n"); return 2; }
   }
