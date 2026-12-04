@@ -1,0 +1,194 @@
+/* Memory coordination: every byte an active fix touches is known before anything is written.
+ * Patches and pinned memory are checked for overlaps; requested memory is placed in the build's free regions;
+ * templates are resolved into bytes. */
+#include "amm.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define E(...) (snprintf(err, AMM_ERR, __VA_ARGS__), -1)
+#define AMM_BASE 0x400000ULL   /* GTA VI's eboot loads at a fixed base */
+
+int amm_hex(const char *h, uint8_t *out, size_t max);
+
+struct claim { uint64_t start, end; const struct amm_fix *fix; const char *what; };
+struct claims { struct claim *v; int n, cap; };
+
+static int claim_add(struct claims *cl, uint64_t s, uint64_t e, const struct amm_fix *f, const char *what) {
+  if (cl->n == cl->cap) {
+    int cap = cl->cap ? cl->cap * 2 : 64; struct claim *v = realloc(cl->v, (size_t)cap * sizeof *v);
+    if (!v) return -1;
+    cl->v = v; cl->cap = cap;
+  }
+  cl->v[cl->n++] = (struct claim){s, e, f, what};
+  return 0;
+}
+static const struct claim *overlap(const struct claims *cl, uint64_t s, uint64_t e) {
+  for (int i = 0; i < cl->n; i++) if (s < cl->v[i].end && cl->v[i].start < e) return &cl->v[i];
+  return NULL;
+}
+static int in_region(const struct amm_build *B, enum amm_kind k, uint64_t s, uint64_t e) {
+  for (int i = 0; i < B->nregions; i++)
+    if (B->regions[i].kind == k && s >= B->regions[i].start && e <= B->regions[i].end) return 1;
+  return 0;
+}
+
+/* target of a placeholder: "<mem>[+off]" of the same fix, or "game+0x<rva>" */
+static int target(const struct amm_fix *F, const char *t, size_t tl, uint64_t *rva) {
+  char buf[96]; if (tl >= sizeof buf) return -1;
+  memcpy(buf, t, tl); buf[tl] = 0;
+  char *plus = strchr(buf, '+'); uint64_t off = 0;
+  if (plus) { *plus = 0; char *end; off = strtoull(plus + 1, &end, 0); if (*end) return -1; }
+  if (!strcmp(buf, "game")) { *rva = off; return 0; }
+  for (int i = 0; i < F->nmems; i++)
+    if (!strcmp(F->mems[i].name, buf)) { if (off > F->mems[i].size) return -1; *rva = F->mems[i].at + off; return 0; }
+  return -1;
+}
+static const struct amm_setting *setting(const struct amm_fix *F, const char *t, size_t tl) {
+  for (int i = 0; i < F->nsettings; i++)
+    if (strlen(F->settings[i].id) == tl && !strncmp(F->settings[i].id, t, tl)) return &F->settings[i];
+  return NULL;
+}
+
+/* Resolves hex + placeholders at address at into out (max bytes). Placeholders:
+ *   {rel32:T}       T - (field + 4): a jmp/call rel32 or a RIP displacement that ends its instruction
+ *   {rel32:T,+N}    the same when N more bytes (an immediate) follow the displacement in the instruction
+ *   {abs64:T}       the absolute address of T
+ *   {u8:S} {u32:S}  the current value of this fix's setting S
+ * T is "<memory>[+offset]" of the same fix or "game+0x<rva>". */
+static int resolve(const struct amm_fix *F, const char *tmpl, uint64_t at, uint8_t *out, size_t max, char *err, const char *what) {
+  size_t n = 0; const char *p = tmpl;
+  while (*p) {
+    if (*p == ' ') { p++; continue; }
+    if (*p == '{') {
+      const char *close = strchr(p, '}');
+      if (!close) return E("%s/%s: %s: unclosed {", F->plugin->id, F->id, what);
+      const char *colon = memchr(p, ':', (size_t)(close - p));
+      if (!colon) return E("%s/%s: %s: bad placeholder", F->plugin->id, F->id, what);
+      size_t kl = (size_t)(colon - p - 1); const char *arg = colon + 1; size_t al = (size_t)(close - arg);
+      if (kl == 5 && !strncmp(p + 1, "rel32", 5)) {
+        const char *comma = memchr(arg, ',', al); long extra = 0; size_t tl = al;
+        if (comma) { tl = (size_t)(comma - arg); extra = strtol(comma + 1, NULL, 0); if (extra < 0 || extra > 15) return E("%s/%s: %s: bad rel32 tail", F->plugin->id, F->id, what); }
+        uint64_t t;
+        if (target(F, arg, tl, &t)) return E("%s/%s: %s: unknown target in {rel32:%.*s}", F->plugin->id, F->id, what, (int)al, arg);
+        if (n + 4 > max) return E("%s/%s: %s: too long", F->plugin->id, F->id, what);
+        int64_t rel = (int64_t)t - (int64_t)(at + n + 4 + (uint64_t)extra);
+        if (rel < INT32_MIN || rel > INT32_MAX) return E("%s/%s: %s: rel32 out of range", F->plugin->id, F->id, what);
+        uint32_t r = (uint32_t)(int32_t)rel;
+        for (int i = 0; i < 4; i++) out[n++] = (uint8_t)(r >> (8 * i));
+      } else if (kl == 5 && !strncmp(p + 1, "abs64", 5)) {
+        uint64_t t;
+        if (target(F, arg, al, &t)) return E("%s/%s: %s: unknown target in {abs64:%.*s}", F->plugin->id, F->id, what, (int)al, arg);
+        if (n + 8 > max) return E("%s/%s: %s: too long", F->plugin->id, F->id, what);
+        t += AMM_BASE;
+        for (int i = 0; i < 8; i++) out[n++] = (uint8_t)(t >> (8 * i));
+      } else if ((kl == 2 && !strncmp(p + 1, "u8", 2)) || (kl == 3 && !strncmp(p + 1, "u32", 3))) {
+        const struct amm_setting *S = setting(F, arg, al);
+        if (!S) return E("%s/%s: %s: unknown setting in placeholder", F->plugin->id, F->id, what);
+        int w = kl == 2 ? 1 : 4;
+        if (n + (size_t)w > max) return E("%s/%s: %s: too long", F->plugin->id, F->id, what);
+        for (int i = 0; i < w; i++) out[n++] = (uint8_t)((unsigned long)S->value >> (8 * i));
+      } else return E("%s/%s: %s: unknown placeholder {%.*s}", F->plugin->id, F->id, what, (int)(close - p - 1), p + 1);
+      p = close + 1;
+      continue;
+    }
+    const char *q = p; while (*q && *q != '{' && *q != ' ') q++;
+    if ((q - p) % 2) return E("%s/%s: %s: odd number of hex digits", F->plugin->id, F->id, what);
+    char hx[4096]; size_t hl = (size_t)(q - p); if (hl >= sizeof hx) return E("%s/%s: %s: too long", F->plugin->id, F->id, what);
+    memcpy(hx, p, hl); hx[hl] = 0;
+    int k = amm_hex(hx, out + n, max - n);
+    if (k < 0) return E("%s/%s: %s: bad hex or too long", F->plugin->id, F->id, what);
+    n += (size_t)k; p = q;
+  }
+  return (int)n;
+}
+
+static const char *fixname(const struct amm_fix *f, char *b, size_t n) { snprintf(b, n, "%s/%s (%s)", f->plugin->id, f->id, f->label); return b; }
+
+int amm_layout(struct amm_ctx *c, char *err) {
+  if (!c->build) return E("no game build selected");
+  const struct amm_build *B = c->build;
+  struct claims cl = {0};
+  int rc = 0;
+  char a[200], b[200];
+
+  /* 1. fixed claims: patches and pinned memory */
+  for (int i = 0; i < c->nplugins && !rc; i++)
+    for (int k = 0; k < c->plugins[i].nfixes && !rc; k++) {
+      struct amm_fix *F = &c->plugins[i].fixes[k];
+      if (!F->active) continue;
+      for (int x = 0; x < F->npatches && !rc; x++) {
+        const struct amm_patch *P = &F->patches[x];
+        const struct claim *o = overlap(&cl, P->rva, P->rva + P->len);
+        if (o) rc = E("conflict: %s and %s both change 0x%llx", fixname(F, a, sizeof a), fixname(o->fix, b, sizeof b), (unsigned long long)(P->rva > o->start ? P->rva : o->start));
+        else if (claim_add(&cl, P->rva, P->rva + P->len, F, "patch")) rc = E("out of memory");
+      }
+      for (int x = 0; x < F->nmems && !rc; x++) {
+        struct amm_mem *M = &F->mems[x];
+        if (!M->pinned) continue;
+        if (!in_region(B, M->kind, M->at, M->at + M->size))
+          rc = E("%s: pinned memory %s at 0x%llx (%zu bytes) is outside the build's free %s regions", fixname(F, a, sizeof a), M->name, (unsigned long long)M->at, M->size, amm_kind_name(M->kind));
+        else {
+          const struct claim *o = overlap(&cl, M->at, M->at + M->size);
+          if (o) rc = E("conflict: %s and %s both use memory at 0x%llx", fixname(F, a, sizeof a), fixname(o->fix, b, sizeof b), (unsigned long long)(M->at > o->start ? M->at : o->start));
+          else if (claim_add(&cl, M->at, M->at + M->size, F, M->name)) rc = E("out of memory");
+        }
+      }
+    }
+  /* 2. place requested memory: first fit, largest alignment first is not needed at these sizes */
+  for (int i = 0; i < c->nplugins && !rc; i++)
+    for (int k = 0; k < c->plugins[i].nfixes && !rc; k++) {
+      struct amm_fix *F = &c->plugins[i].fixes[k];
+      if (!F->active) continue;
+      for (int x = 0; x < F->nmems && !rc; x++) {
+        struct amm_mem *M = &F->mems[x];
+        if (M->pinned) continue;
+        int placed = 0;
+        for (int r = 0; r < B->nregions && !placed; r++) {
+          const struct amm_region *R = &B->regions[r];
+          if (R->kind != M->kind) continue;
+          uint64_t s = (R->start + M->align - 1) & ~(uint64_t)(M->align - 1);
+          while (s + M->size <= R->end) {
+            const struct claim *o = overlap(&cl, s, s + M->size);
+            if (!o) { M->at = s; placed = 1; break; }
+            s = (o->end + M->align - 1) & ~(uint64_t)(M->align - 1);
+          }
+        }
+        if (!placed) rc = E("%s: no room for %zu bytes of %s memory (%s)", fixname(F, a, sizeof a), M->size, amm_kind_name(M->kind), M->name);
+        else if (claim_add(&cl, M->at, M->at + M->size, F, M->name)) rc = E("out of memory");
+      }
+    }
+  /* 3. resolve templates now that every address is known */
+  for (int i = 0; i < c->nplugins && !rc; i++)
+    for (int k = 0; k < c->plugins[i].nfixes && !rc; k++) {
+      struct amm_fix *F = &c->plugins[i].fixes[k];
+      if (!F->active) continue;
+      for (int x = 0; x < F->nmems && !rc; x++) {
+        struct amm_mem *M = &F->mems[x];
+        free(M->bytes); M->bytes = calloc(1, M->size);
+        if (!M->bytes) { rc = E("out of memory"); break; }
+        if (M->init) {
+          char what[96]; snprintf(what, sizeof what, "memory %s", M->name);
+          int n = resolve(F, M->init, M->at, M->bytes, M->size, err, what);
+          if (n < 0) rc = -1;
+        }
+      }
+      for (int x = 0; x < F->npatches && !rc; x++) {
+        struct amm_patch *P = &F->patches[x];
+        free(P->bytes); P->bytes = malloc(P->len + 16);
+        if (!P->bytes) { rc = E("out of memory"); break; }
+        char what[96]; snprintf(what, sizeof what, "patch at 0x%llx", (unsigned long long)P->rva);
+        int n = resolve(F, P->tmpl, P->rva, P->bytes, P->len + 16, err, what);
+        if (n < 0) rc = -1;
+        else if ((size_t)n != P->len) rc = E("%s/%s: %s: new is %d bytes, orig is %zu", F->plugin->id, F->id, what, n, P->len);
+        else if (!memcmp(P->bytes, P->orig, P->len)) rc = E("%s/%s: %s: new equals orig", F->plugin->id, F->id, what);
+      }
+      for (int x = 0; x < F->nsettings && !rc; x++) {
+        const struct amm_setting *S = &F->settings[x];
+        uint64_t t;
+        if (S->slot && target(F, S->slot, strlen(S->slot), &t)) rc = E("%s/%s: setting %s delivers to unknown slot %s", F->plugin->id, F->id, S->id, S->slot);
+      }
+    }
+  free(cl.v);
+  return rc;
+}

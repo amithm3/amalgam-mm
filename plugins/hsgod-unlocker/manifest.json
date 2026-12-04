@@ -1,0 +1,29 @@
+{
+  "standard": 1,
+  "id": "hsgod-unlocker",
+  "name": "GTA VI FPS Unlocker",
+  "author": "HSgod",
+  "license": "GPL-3.0",
+  "version": "1.32",
+  "credits": "HSgod (https://github.com/HSgod/ps5-fpsunlocker-gta6); the close-game fix follows Eizovoid's lead, as HSgod credits",
+  "builds": ["01.002.001"],
+  "fixes": [
+    {
+      "id": "weather",
+      "feature": "world.weather.dynamic",
+      "label": "Dynamic weather (forecast bypass)",
+      "description": "CWeatherForecast::GetForecastForDate returns 0, so the broken 01.002.001 calendar forecast is skipped and the regional weather cycle runs.",
+      "apply": "launch",
+      "patches": [ { "rva": "0x53bb0f0", "orig": "554157", "new": "31c0c3" } ]
+    },
+    {
+      "id": "close-fix",
+      "feature": "system.close_fix",
+      "label": "Close-game fix",
+      "description": "Skips the synchronous SAVEDATAA00 / SPACECHECK00.dat probe, so closing the game no longer gives CE-108255-1.",
+      "apply": "launch",
+      "default": true,
+      "patches": [ { "rva": "0x65742c0", "orig": "488d9d54feffff", "new": "31dbe949040000" } ]
+    }
+  ]
+}

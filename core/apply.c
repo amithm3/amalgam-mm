@@ -1,0 +1,141 @@
+/* Transactional apply: check everything first, write with read-back, roll back all of it on any failure. */
+#include "amm.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define E(...) (snprintf(err, AMM_ERR, __VA_ARGS__), -1)
+
+struct undo { uint64_t rva; size_t len; uint8_t *old; };
+struct journal { struct undo *v; int n, cap; };
+
+static int put(const struct amm_mem_io *io, struct journal *j, uint64_t rva, const uint8_t *b, size_t n) {
+  if (j->n == j->cap) {
+    int cap = j->cap ? j->cap * 2 : 64; struct undo *v = realloc(j->v, (size_t)cap * sizeof *v);
+    if (!v) return -1;
+    j->v = v; j->cap = cap;
+  }
+  uint8_t *old = malloc(n), *chk = malloc(n);
+  if (!old || !chk || io->read(io->user, rva, old, n)) { free(old); free(chk); return -1; }
+  j->v[j->n++] = (struct undo){rva, n, old};
+  int bad = io->write(io->user, rva, b, n) || io->read(io->user, rva, chk, n) || memcmp(chk, b, n);
+  free(chk);
+  return bad ? -1 : 0;
+}
+static void rollback(const struct amm_mem_io *io, struct journal *j) {
+  while (j->n) { struct undo *u = &j->v[--j->n]; io->write(io->user, u->rva, u->old, u->len); free(u->old); }
+}
+static void forget(struct journal *j) { for (int i = 0; i < j->n; i++) free(j->v[i].old); free(j->v); }
+
+static int all_free(const uint8_t *b, size_t n) {   /* zero fill, or int3 padding in code */
+  int z = 1, cc = 1;
+  for (size_t i = 0; i < n; i++) { if (b[i]) z = 0; if (b[i] != 0xcc) cc = 0; }
+  return z || cc;
+}
+
+int amm_fix_state(const struct amm_fix *F, const struct amm_mem_io *io) {
+  int orig = 1, done = 1;
+  for (int i = 0; i < F->npatches; i++) {
+    const struct amm_patch *P = &F->patches[i]; uint8_t buf[4096];
+    if (P->len > sizeof buf || io->read(io->user, P->rva, buf, P->len)) return -1;
+    if (memcmp(buf, P->orig, P->len)) orig = 0;
+    if (!P->bytes || memcmp(buf, P->bytes, P->len)) done = 0;
+  }
+  for (int i = 0; i < F->nmems && done; i++) {
+    const struct amm_mem *M = &F->mems[i]; uint8_t *buf = malloc(M->size);
+    if (!buf || io->read(io->user, M->at, buf, M->size)) { free(buf); return -1; }
+    if (!M->bytes || memcmp(buf, M->bytes, M->size)) done = 0;
+    free(buf);
+  }
+  if (!F->npatches) return done ? 1 : 0;   /* memory-only fix: "stock" means not ours yet */
+  return done ? 1 : orig ? 0 : -1;
+}
+
+static int write_slots(const struct amm_fix *F, const struct amm_mem_io *io, struct journal *j, char *err) {
+  for (int s = 0; s < F->nsettings; s++) {
+    const struct amm_setting *S = &F->settings[s];
+    if (!S->slot) continue;
+    char name[96]; snprintf(name, sizeof name, "%s", S->slot);
+    char *plus = strchr(name, '+'); uint64_t off = plus ? strtoull(plus + 1, NULL, 0) : 0;
+    if (plus) *plus = 0;
+    for (int m = 0; m < F->nmems; m++) if (!strcmp(F->mems[m].name, name)) {
+      uint32_t v = (uint32_t)S->value; uint8_t b[4];
+      for (int i = 0; i < 4; i++) b[i] = (uint8_t)(v >> (8 * i));
+      if (off + 4 > F->mems[m].size || put(io, j, F->mems[m].at + off, b, 4))
+        return E("%s/%s: could not deliver setting %s", F->plugin->id, F->id, S->id);
+    }
+  }
+  return 0;
+}
+
+int amm_apply(struct amm_ctx *c, const struct amm_mem_io *io, char *err) {
+  /* 1. check: every active fix is stock or already applied, and its memory is free or already ours */
+  for (int i = 0; i < c->nplugins; i++)
+    for (int k = 0; k < c->plugins[i].nfixes; k++) {
+      const struct amm_fix *F = &c->plugins[i].fixes[k];
+      if (!F->active) continue;
+      int st = amm_fix_state(F, io);
+      if (st == 1) continue;
+      for (int x = 0; x < F->npatches; x++) {
+        const struct amm_patch *P = &F->patches[x]; uint8_t buf[4096];
+        if (io->read(io->user, P->rva, buf, P->len)) return E("%s/%s: cannot read 0x%llx", F->plugin->id, F->id, (unsigned long long)P->rva);
+        if (memcmp(buf, P->orig, P->len) && memcmp(buf, P->bytes, P->len))
+          return E("%s/%s (%s): the game code at 0x%llx is neither stock nor this fix (another tool, or another game version); nothing written",
+                   F->plugin->id, F->id, F->label, (unsigned long long)P->rva);
+      }
+      for (int x = 0; x < F->nmems; x++) {
+        const struct amm_mem *M = &F->mems[x]; uint8_t *buf = malloc(M->size);
+        int bad = !buf || io->read(io->user, M->at, buf, M->size);
+        int ok = !bad && (all_free(buf, M->size) || !memcmp(buf, M->bytes, M->size));
+        free(buf);
+        if (!ok) return E("%s/%s (%s): memory at 0x%llx is in use by something else; nothing written",
+                          F->plugin->id, F->id, F->label, (unsigned long long)M->at);
+      }
+    }
+  /* 2. write: memory before the patches that jump into it */
+  struct journal j = {0};
+  for (int i = 0; i < c->nplugins; i++)
+    for (int k = 0; k < c->plugins[i].nfixes; k++) {
+      const struct amm_fix *F = &c->plugins[i].fixes[k];
+      if (!F->active) continue;
+      for (int x = 0; x < F->nmems; x++)
+        if (put(io, &j, F->mems[x].at, F->mems[x].bytes, F->mems[x].size)) {
+          rollback(io, &j); forget(&j);
+          return E("%s/%s: writing memory %s failed; everything rolled back", F->plugin->id, F->id, F->mems[x].name);
+        }
+      if (write_slots(F, io, &j, err)) { rollback(io, &j); forget(&j); return -1; }
+    }
+  for (int i = 0; i < c->nplugins; i++)
+    for (int k = 0; k < c->plugins[i].nfixes; k++) {
+      const struct amm_fix *F = &c->plugins[i].fixes[k];
+      if (!F->active) continue;
+      for (int x = 0; x < F->npatches; x++)
+        if (put(io, &j, F->patches[x].rva, F->patches[x].bytes, F->patches[x].len)) {
+          rollback(io, &j); forget(&j);
+          return E("%s/%s: writing 0x%llx failed; everything rolled back", F->plugin->id, F->id, (unsigned long long)F->patches[x].rva);
+        }
+    }
+  forget(&j);
+  return 0;
+}
+
+int amm_revert(struct amm_ctx *c, const struct amm_mem_io *io, char *err) {
+  struct journal j = {0};
+  for (int i = c->nplugins - 1; i >= 0; i--)
+    for (int k = c->plugins[i].nfixes - 1; k >= 0; k--) {
+      const struct amm_fix *F = &c->plugins[i].fixes[k];
+      if (!F->active || amm_fix_state(F, io) != 1) continue;
+      for (int x = 0; x < F->npatches; x++)   /* patches first: nothing may jump into memory being cleared */
+        if (put(io, &j, F->patches[x].rva, F->patches[x].orig, F->patches[x].len)) {
+          rollback(io, &j); forget(&j); return E("%s/%s: revert failed at 0x%llx; rolled back", F->plugin->id, F->id, (unsigned long long)F->patches[x].rva);
+        }
+      for (int x = 0; x < F->nmems; x++) {
+        uint8_t *z = calloc(1, F->mems[x].size);
+        int bad = !z || put(io, &j, F->mems[x].at, z, F->mems[x].size);
+        free(z);
+        if (bad) { rollback(io, &j); forget(&j); return E("%s/%s: clearing memory %s failed; rolled back", F->plugin->id, F->id, F->mems[x].name); }
+      }
+    }
+  forget(&j);
+  return 0;
+}

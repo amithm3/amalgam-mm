@@ -1,0 +1,4 @@
+{ "standard": 1, "id": "test-conflict", "name": "Conflict fixture", "author": "tests", "license": "GPL-3.0",
+  "builds": ["01.002.001"],
+  "fixes": [ { "id": "bloom", "feature": "postfx.no_bloom", "label": "Touches the vignette site", "apply": "launch", "default": true,
+               "patches": [ { "rva": "0xa722b0", "orig": "85", "new": "84" } ] } ] }

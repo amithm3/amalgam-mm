@@ -1,0 +1,4 @@
+{ "standard": 1, "id": "test-badorig", "name": "Wrong stock bytes", "author": "tests", "license": "GPL-3.0",
+  "builds": ["01.002.001"],
+  "fixes": [ { "id": "bloom", "feature": "postfx.no_bloom", "label": "Wrong orig", "apply": "launch", "default": true,
+               "patches": [ { "rva": "0x1000", "orig": "00", "new": "90" } ] } ] }

@@ -1,0 +1,4 @@
+{ "select": { "postfx.no_vignette": "vi-patch/no-vignette", "postfx.no_dark_edges": "vi-patch/no-dark-edges",
+              "postfx.no_dof": "vi-patch/no-dof", "postfx.no_lens_flare": "vi-patch/no-lens-flare",
+              "postfx.no_motion_blur": "vi-patch/no-motion-blur", "boot.skip_intro": "vi-patch/skip-intro",
+              "world.weather.dynamic": "vi-patch/weather-classic" } }

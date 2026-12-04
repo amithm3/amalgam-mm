@@ -1,0 +1,59 @@
+{
+  "standard": 1,
+  "id": "amalgam",
+  "name": "Amalgam",
+  "author": "amithm3",
+  "license": "GPL-3.0",
+  "version": "0.10.6",
+  "credits": "Amalgam (https://github.com/amithm3/amalgam); the combined weather fix is HSgod's forecast bypass plus ZiZc3's Weather fix Classic",
+  "builds": ["01.002.001"],
+  "fixes": [
+    {
+      "id": "weather",
+      "feature": "world.weather.dynamic",
+      "label": "Dynamic weather (combined)",
+      "description": "HSgod's forecast bypass and VI-Patch's 181-cycle pick together: rain, clouds, fog and storms come back. Console-tested in Amalgam v0.10.4.",
+      "apply": "launch",
+      "default": true,
+      "patches": [
+        { "rva": "0x53bb0f0", "orig": "554157",             "new": "31c0c3" },
+        { "rva": "0x14e7421", "orig": "488b74d608488d3cbf", "new": "6bc043660f1f440000" },
+        { "rva": "0x14e742c", "orig": "440fb74cfe10",       "new": "41b9b5000000" },
+        { "rva": "0x14e7435", "orig": "41895708",           "new": "0f1f4000" },
+        { "rva": "0x14e7439", "orig": "4c8b44fe08",         "new": "0f1f440000" },
+        { "rva": "0x14e7445", "orig": "418b0490",           "new": "89d06690" },
+        { "rva": "0x14e744d", "orig": "8d42ff",             "new": "8d4272" },
+        { "rva": "0x14e749f", "orig": "418b0c90",           "new": "89d16690" }
+      ]
+    },
+    {
+      "id": "no-vignette",
+      "feature": "postfx.no_vignette",
+      "label": "No vignette (Amalgam)",
+      "description": "Amalgam's own version: the vignette strength setup takes its off path. Console-tested in Amalgam v0.10.1.",
+      "apply": "launch",
+      "patches": [
+        { "rva": "0xa722ae", "orig": "01", "new": "ff" },
+        { "rva": "0xa724c4", "orig": "40", "new": "00" }
+      ]
+    },
+    {
+      "id": "no-dark-edges",
+      "feature": "postfx.no_dark_edges",
+      "label": "No dark edges (Amalgam)",
+      "description": "Amalgam's own version: the gradient's five loads read neutral constants placed by the host. Console-tested in Amalgam v0.10.1.",
+      "apply": "paused",
+      "memory": [
+        { "name": "consts", "kind": "rodata", "size": 32, "align": 16,
+          "init": "0000803f0000803f0000803f0000803f 00000000000000000000000000000000" }
+      ],
+      "patches": [
+        { "rva": "0x64b7466", "orig": "c5f81005fe2b2e07",   "new": "c5f81005{rel32:consts+0}" },
+        { "rva": "0x64b7481", "orig": "c5fa1005ff2b2e07",   "new": "c5fa1005{rel32:consts+0x10}" },
+        { "rva": "0x64b748f", "orig": "c5f8c605f42b2e074c", "new": "c5f8c605{rel32:consts+0x10,+1}4c" },
+        { "rva": "0x64b754b", "orig": "c5fa10058d2b2e07",   "new": "c5fa1005{rel32:consts+0x10}" },
+        { "rva": "0x64b7559", "orig": "c5f8c605822b2e074c", "new": "c5f8c605{rel32:consts+0x10,+1}4c" }
+      ]
+    }
+  ]
+}
