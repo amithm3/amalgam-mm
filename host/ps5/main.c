@@ -203,6 +203,53 @@ static void snap_take(const struct amm_fix *F) {   /* only fixes with placed mem
   sn->fix.requires = sn->fix.excludes = NULL; sn->fix.nrequires = sn->fix.nexcludes = 0;
 }
 
+/* Fixes that need memory the manager places are applied once the game has finished loading, not at launch: data
+ * placed in the read-only tail at launch was overwritten during loading (console, 2026-12-04: Amalgam's dark-edge
+ * constants, which dulled the image), while the same fix applied in gameplay stayed intact. */
+#define DEFER_MS 60000
+static char g_deferred[16][160];
+static int g_ndeferred;
+static struct timespec g_launch_ts;
+static int deferrable(const struct amm_fix *F) {
+  if (F->apply == AMM_LAUNCH || F->service_elf) return 0;
+  for (int m = 0; m < F->nmems; m++) if (!F->mems[m].pinned) return 1;
+  return 0;
+}
+
+/* ---------- protection: integrity watchdog and learned unsafe memory ----------
+ * Every 2 s the data of each fix with placed memory is compared with what the host wrote. If the game (or anything)
+ * overwrote it, the fix's code patches are put back to stock at once, so nothing reads the corrupted data; the fix
+ * stays off for the rest of the session, and the overwritten range is recorded in avoid.json so the allocator never
+ * places plugin data there again. */
+#define AVOID_PATH DIR_DATA "/avoid.json"
+static char g_tripped[16][160];   /* fixes switched off by the watchdog this session */
+static int g_ntripped;
+static void avoid_load(struct amm_server *s) {
+  FILE *f = fopen(AVOID_PATH, "rb"); if (!f) return;
+  char buf[4096]; size_t n = fread(buf, 1, sizeof buf - 1, f); fclose(f); buf[n] = 0;
+  char jerr[160]; struct json *j = json_parse(buf, jerr, sizeof jerr), *a = json_get(j, "avoid");
+  s->navoid = 0;
+  for (struct json *e = a ? a->child : NULL; e && s->navoid < 32; e = e->next) {
+    const char *st = json_str(e, "start"), *en = json_str(e, "end");
+    if (st && en) { s->avoid[s->navoid].start = strtoull(st, NULL, 0); s->avoid[s->navoid].end = strtoull(en, NULL, 0); s->navoid++; }
+  }
+  json_free(j);
+}
+static void avoid_add(struct amm_server *s, uint64_t start, uint64_t end, const char *why) {
+  for (int i = 0; i < s->navoid; i++) if (s->avoid[i].start <= start && end <= s->avoid[i].end) return;
+  if (s->navoid >= 32) return;
+  s->avoid[s->navoid].start = start; s->avoid[s->navoid].end = end; s->navoid++;
+  FILE *f = fopen(AVOID_PATH ".tmp", "wb"); if (!f) return;
+  fprintf(f, "{\"note\":\"memory ranges the manager never gives to plugins: overwritten while the game ran\",\"avoid\":[");
+  for (int i = 0; i < s->navoid; i++) fprintf(f, "%s{\"start\":\"0x%llx\",\"end\":\"0x%llx\"}", i ? "," : "",
+                                               (unsigned long long)s->avoid[i].start, (unsigned long long)s->avoid[i].end);
+  fprintf(f, "]}\n"); fclose(f); rename(AVOID_PATH ".tmp", AVOID_PATH);
+  logf_("learned unsafe memory 0x%llx..0x%llx (%s)", (unsigned long long)start, (unsigned long long)end, why);
+}
+static int tripped(const char *ref) { for (int i = 0; i < g_ntripped; i++) if (!strcmp(g_tripped[i], ref)) return 1; return 0; }
+struct snap;
+static void watchdog(void);
+
 /* the last known choice of each fix, so "at the next game start" counts only what just changed */
 static struct { char ref[160]; int active; } g_seen[256];
 static int g_nseen;
@@ -242,6 +289,10 @@ static int on_change(struct amm_server *s, char *err) {
       if (F->active != pass) continue;   /* pass 0: fixes that should be off; pass 1: fixes that should be on */
       if (pid <= 0 || F->service_elf) { if (ch && pid > 0) TOUCH(F->feature, LATER); continue; }
       char ref[160]; snprintf(ref, sizeof ref, "%s/%s", F->plugin->id, F->id);
+      { int held = 0; for (int d = 0; d < g_ndeferred; d++) if (!strcmp(g_deferred[d], ref)) held = 1;
+        if (held) continue; }   /* still waiting for the game to load */
+      if (tripped(ref)) { if (ch && s->ctx.plugins[i].fixes[k].active) { TOUCH(s->ctx.plugins[i].fixes[k].feature, FAILED);
+                            SET_REASON(s->ctx.plugins[i].fixes[k].feature, "it was switched off this session because the game overwrote its data"); } continue; }
       struct snap *sn = snap_find(ref);
       if (!F->active && sn && amm_fix_state(&sn->fix, &io) == 1) F = &sn->fix;   /* off: undo exactly what was written */
       const int want = s->ctx.plugins[i].fixes[k].active;
@@ -283,6 +334,79 @@ static int on_change(struct amm_server *s, char *err) {
   }
   pthread_mutex_unlock(&g_lock);
   return 0;   /* a live write that fails never undoes the saved choice: it applies at the next launch */
+}
+
+static void watchdog(void) {
+  static struct timespec last;
+  struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+  if ((now.tv_sec - last.tv_sec) * 1000L + (now.tv_nsec - last.tv_nsec) / 1000000L < 2000) return;
+  last = now;
+  pthread_mutex_lock(&g_lock);
+  pid_t pid = g_pid;
+  for (int i = 0; i < g_nsnaps && pid > 0; i++) {
+    struct snap *sn = &g_snaps[i]; struct amm_fix *F = &sn->fix;
+    if (!sn->ref[0]) continue;
+    int patched = 1;
+    for (int x = 0; x < F->npatches; x++) {   /* is the fix still pointing at its data? */
+      uint8_t b[64]; size_t n = F->patches[x].len < sizeof b ? F->patches[x].len : sizeof b;
+      if (io_read(&pid, F->patches[x].rva, b, n) || memcmp(b, F->patches[x].bytes, n)) patched = 0;
+    }
+    if (!patched) continue;
+    for (int m = 0; m < F->nmems; m++) {
+      const struct amm_mem *M = &F->mems[m]; uint8_t *b = malloc(M->size);
+      if (!b || io_read(&pid, M->at, b, M->size)) { free(b); continue; }
+      if (!memcmp(b, M->bytes, M->size)) { free(b); continue; }
+      /* overwritten: put the code back to stock first, so nothing reads the corrupted data */
+      int paused = !kill(pid, SIGSTOP); if (paused) usleep(2000);
+      int bad = 0;
+      for (int x = 0; x < F->npatches; x++) if (io_write(&pid, F->patches[x].rva, F->patches[x].orig, F->patches[x].len)) bad = 1;
+      if (paused) kill(pid, SIGCONT);
+      size_t lo = 0, hi = M->size;   /* the bytes that changed */
+      while (lo < M->size && b[lo] == M->bytes[lo]) lo++;
+      while (hi > lo && b[hi - 1] == M->bytes[hi - 1]) hi--;
+      free(b);
+      char what[200]; snprintf(what, sizeof what, "%s: its data at 0x%llx was overwritten", sn->ref, (unsigned long long)M->at);
+      avoid_add(&g_srv, (M->at + lo) & ~0xfULL, ((M->at + hi) + 0xfULL) & ~0xfULL, what);
+      logf_("watchdog: %s; code put back to stock%s", what, bad ? " (write failed)" : "");
+      if (g_ntripped < 16) snprintf(g_tripped[g_ntripped++], sizeof g_tripped[0], "%s", sn->ref);
+      char ev[240]; snprintf(ev, sizeof ev, "%s was switched off: the game overwrote its data. It stays off until the game restarts; that memory won't be used again.", F->label);
+      amm_server_event(&g_srv, AMM_EV_ERROR, ev);
+      pend(F->label, "Off", R_FAILED, "the game overwrote its data, so it was switched off");
+      sn->ref[0] = 0;
+      break;
+    }
+  }
+  pthread_mutex_unlock(&g_lock);
+}
+
+/* from the watcher loop: the fixes held back at launch, once the game has loaded */
+static void apply_deferred(void) {
+  if (!g_ndeferred) return;
+  struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+  long ms = (now.tv_sec - g_launch_ts.tv_sec) * 1000L + (now.tv_nsec - g_launch_ts.tv_nsec) / 1000000L;
+  if (ms < DEFER_MS) return;
+  amm_server_lock(&g_srv);
+  pthread_mutex_lock(&g_lock);
+  pid_t pid = g_pid; struct amm_mem_io io = {&pid, io_read, io_write};
+  for (int d = 0; d < g_ndeferred && pid > 0; d++)
+    for (int i = 0; i < g_srv.ctx.nplugins; i++) for (int k = 0; k < g_srv.ctx.plugins[i].nfixes; k++) {
+      struct amm_fix *F = &g_srv.ctx.plugins[i].fixes[k]; char ref[160];
+      snprintf(ref, sizeof ref, "%s/%s", F->plugin->id, F->id);
+      if (strcmp(ref, g_deferred[d]) || !F->active || tripped(ref)) continue;   /* switched off meanwhile: nothing to do */
+      char e[AMM_ERR] = ""; const char *label = F->label;
+      for (int f = 0; f < g_srv.ctx.nfeatures; f++) if (!strcmp(g_srv.ctx.features[f], F->feature)) label = g_srv.ctx.feature_labels[f];
+      int paused = F->apply == AMM_PAUSED && !kill(pid, SIGSTOP);
+      if (paused) usleep(2000);
+      int r = amm_fix_apply(F, &io, e);
+      if (paused) kill(pid, SIGCONT);
+      if (r) { logf_("after loading: %s", e); pend(label, F->plugin->short_name, R_FAILED, reason_of(e));
+               char ev[240]; snprintf(ev, sizeof ev, "%s: could not switch to %s after loading: %s", label, F->plugin->short_name, reason_of(e)); amm_server_event(&g_srv, AMM_EV_ERROR, ev); }
+      else { snap_take(F); logf_("after loading: %s on", ref); pend(label, F->plugin->short_name, R_NOW, NULL);
+             char ev[240]; snprintf(ev, sizeof ev, "%s: %s, applied once the game had loaded", label, F->plugin->short_name); amm_server_event(&g_srv, AMM_EV_INFO, ev); }
+    }
+  g_ndeferred = 0;
+  pthread_mutex_unlock(&g_lock);
+  amm_server_unlock(&g_srv);
 }
 
 /* from the watcher loop: one notification for the changes of the last moments */
@@ -337,8 +461,24 @@ static void patch_launch(pid_t pid) {
   usleep(1000);
   struct amm_ctx c = {0}; char err[AMM_ERR] = ""; int n = 0, rc;
   rc = amm_load_registry(&c, DIR_DATA "/registry", err) || amm_load_plugins(&c, DIR_DATA "/plugins", err) ||
-       amm_detect_build(&c, &io, err) || amm_resolve(&c, DIR_DATA "/settings.json", err) || amm_layout(&c, err) ||
-       amm_apply(&c, &io, err);
+       amm_detect_build(&c, &io, err) || amm_resolve(&c, DIR_DATA "/settings.json", err);
+  if (!rc) {
+    for (int a = 0; a < g_srv.navoid && a < 32; a++) { c.avoid[a].start = g_srv.avoid[a].start; c.avoid[a].end = g_srv.avoid[a].end; }
+    c.navoid = g_srv.navoid < 32 ? g_srv.navoid : 32;
+    rc = amm_layout(&c, err);
+  }
+  pthread_mutex_lock(&g_lock); g_ndeferred = 0; pthread_mutex_unlock(&g_lock);
+  if (!rc) {   /* hold back fixes with placed memory until the game has loaded */
+    for (int i = 0; i < c.nplugins; i++) for (int k = 0; k < c.plugins[i].nfixes; k++) {
+      struct amm_fix *F = &c.plugins[i].fixes[k];
+      if (F->active && deferrable(F) && g_ndeferred < 16) {
+        snprintf(g_deferred[g_ndeferred++], sizeof g_deferred[0], "%s/%s", F->plugin->id, F->id);
+        F->active = 0;
+      }
+    }
+    clock_gettime(CLOCK_MONOTONIC, &g_launch_ts);
+    rc = amm_apply(&c, &io, err);
+  }
   for (int i = 0; i < c.nplugins; i++) for (int k = 0; k < c.plugins[i].nfixes; k++)
     if (c.plugins[i].fixes[k].active && (!c.plugins[i].fixes[k].service_elf || !strcmp(c.plugins[i].fixes[k].service_elf, "builtin"))) n++;
   int tab_rows = 0; char tab_err[AMM_ERR] = "";
@@ -371,6 +511,9 @@ static void patch_launch(pid_t pid) {
       const struct amm_fix *F = &c.plugins[i].fixes[k];
       if (F->active) logf_("  %s/%s%s", F->plugin->id, F->id, F->service_elf && strcmp(F->service_elf, "builtin") ? " (needs its helper: not started in host v0)" : "");
     }
+    for (int d = 0; d < g_ndeferred; d++) logf_("  %s: after the game has loaded", g_deferred[d]);
+    {
+    }
     char m[160]; snprintf(m, sizeof m, "Amalgam MM: %d fix%s applied", n, n == 1 ? "" : "es"); notify(m);
     snprintf(m, sizeof m, "Game started: %d fix%s applied", n, n == 1 ? "" : "es"); amm_server_event(&g_srv, AMM_EV_INFO, m);
   }
@@ -387,6 +530,8 @@ int main(void) {
   if (tab_probe) logf_("tab probe on: rows with several versions are list widgets; attribute queries are logged");
   g_srv.registry = DIR_DATA "/registry"; g_srv.plugins = DIR_DATA "/plugins"; g_srv.settings = DIR_DATA "/settings.json";
   g_srv.on_change = on_change;
+  avoid_load(&g_srv);
+  if (g_srv.navoid) logf_("%d unsafe memory range%s learned earlier: not used for plugins", g_srv.navoid, g_srv.navoid == 1 ? "" : "s");
   snprintf(g_srv.game, sizeof g_srv.game, "Waiting for GTA VI");
   if (amm_server_reload(&g_srv)) logf_("setup: %s", g_srv.error);
   for (int i = 0; i < g_srv.ctx.nplugins; i++) for (int k = 0; k < g_srv.ctx.plugins[i].nfixes; k++) choice_changed(&g_srv.ctx.plugins[i].fixes[k]);
@@ -413,6 +558,8 @@ int main(void) {
   for (;;) {
     pid_t pid = find_game();
     if (pid > 0 && pid != last) { last = pid; logf_("game %d started", pid); patch_launch(pid); }
+    apply_deferred();
+    if (pid > 0) watchdog();
     notify_pending();
     if (pid > 0 && pid == last) {   /* the Mods tab and the manager stay in step */
       pid_t p2 = pid; struct amm_mem_io io = {&p2, io_read, io_write};
@@ -431,6 +578,7 @@ int main(void) {
     }
     if (pid <= 0 && last) {
       tab_forget();
+      pthread_mutex_lock(&g_lock); g_ndeferred = 0; g_ntripped = 0; pthread_mutex_unlock(&g_lock);
       pthread_mutex_lock(&g_lock); g_pid = 0; snprintf(g_srv.game, sizeof g_srv.game, "Waiting for GTA VI"); pthread_mutex_unlock(&g_lock);
       logf_("game %d closed", last); last = 0;
     }

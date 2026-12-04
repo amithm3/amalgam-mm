@@ -34,42 +34,33 @@
       "id": "no-dark-edges",
       "feature": "postfx.no_dark_edges",
       "label": "No dark edges (Amalgam)",
-      "description": "Amalgam's own version: the gradient's five loads read neutral constants placed by the host. Console-tested in Amalgam v0.10.1.",
+      "description": "Amalgam's own version: the gradient's five loads read neutral constants the game already has in its read-only data ({1,1,1,1} at 0x9ac2f50, zeros at 0x9c96be0), so nothing is placed in memory and it works at launch and live. Earlier versions placed their own copy of these constants in the read-only tail, which the game overwrites while running (that dulled the image).",
       "apply": "paused",
-      "memory": [
-        {
-          "name": "consts",
-          "kind": "rodata",
-          "size": 32,
-          "align": 16,
-          "init": "0000803f0000803f0000803f0000803f 00000000000000000000000000000000"
-        }
-      ],
       "patches": [
         {
           "rva": "0x64b7466",
           "orig": "c5f81005fe2b2e07",
-          "new": "c5f81005{rel32:consts+0}"
+          "new": "c5f81005{rel32:game+0x9ac2f50}"
         },
         {
           "rva": "0x64b7481",
           "orig": "c5fa1005ff2b2e07",
-          "new": "c5fa1005{rel32:consts+0x10}"
+          "new": "c5fa1005{rel32:game+0x9c96be0}"
         },
         {
           "rva": "0x64b748f",
           "orig": "c5f8c605f42b2e074c",
-          "new": "c5f8c605{rel32:consts+0x10,+1}4c"
+          "new": "c5f8c605{rel32:game+0x9c96be0,+1}4c"
         },
         {
           "rva": "0x64b754b",
           "orig": "c5fa10058d2b2e07",
-          "new": "c5fa1005{rel32:consts+0x10}"
+          "new": "c5fa1005{rel32:game+0x9c96be0}"
         },
         {
           "rva": "0x64b7559",
           "orig": "c5f8c605822b2e074c",
-          "new": "c5f8c605{rel32:consts+0x10,+1}4c"
+          "new": "c5f8c605{rel32:game+0x9c96be0,+1}4c"
         }
       ]
     }

@@ -89,6 +89,8 @@ struct amm_ctx {
   const struct amm_build *build;   /* the game build in use */
   char **features; int nfeatures;  /* registry: known feature IDs */
   char **feature_labels, **feature_cats;
+  struct { uint64_t start, end; } avoid[32];   /* ranges never given to plugins (learned: overwritten at runtime) */
+  int navoid;
 };
 
 /* The game's memory, as the host or a test sees it. Addresses are RVAs (the host adds the base). */

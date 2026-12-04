@@ -25,7 +25,7 @@ static int claim_add(struct claims *cl, uint64_t s, uint64_t e, const struct amm
 }
 /* first claim by another fix that overlaps [s, e); a fix's own ranges may overlap (a service area around its cave) */
 static const struct claim *overlap(const struct claims *cl, uint64_t s, uint64_t e, const struct amm_fix *self) {
-  for (int i = 0; i < cl->n; i++) if (cl->v[i].fix != self && s < cl->v[i].end && cl->v[i].start < e) return &cl->v[i];
+  for (int i = 0; i < cl->n; i++) if ((!self || cl->v[i].fix != self) && s < cl->v[i].end && cl->v[i].start < e) return &cl->v[i];
   return NULL;
 }
 static int in_region(const struct amm_build *B, enum amm_kind k, uint64_t s, uint64_t e) {
@@ -143,6 +143,9 @@ int amm_layout(struct amm_ctx *c, char *err) {
         }
       }
     }
+  /* ranges learned to be unsafe on this console: never handed out */
+  for (int a2 = 0; a2 < c->navoid && !rc; a2++)
+    if (claim_add(&cl, c->avoid[a2].start, c->avoid[a2].end, NULL, "unsafe (overwritten at runtime)")) rc = E("out of memory");
   /* 2. place requested memory: first fit, largest alignment first is not needed at these sizes */
   for (int i = 0; i < c->nplugins && !rc; i++)
     for (int k = 0; k < c->plugins[i].nfixes && !rc; k++) {

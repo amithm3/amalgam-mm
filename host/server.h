@@ -10,6 +10,8 @@ struct amm_server {
   int loaded;               /* ctx holds a full load (registry + plugins) */
   char game[160];           /* the host's word on the game ("GTA VI running: 9 fixes applied"), shown by the UI */
   int (*on_change)(struct amm_server *s, char *err);   /* host hook: apply a changed selection to a running game */
+  struct { uint64_t start, end; } avoid[32];   /* copied into every load: memory the allocator must not use */
+  int navoid;
 };
 
 /* (Re)loads everything; s->error says what is wrong, if anything. 0 when the setup can be applied. */

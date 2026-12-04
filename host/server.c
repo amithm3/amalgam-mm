@@ -48,6 +48,8 @@ int amm_server_reload(struct amm_server *s) {
   char *e = s->error;
   if (amm_load_registry(&s->ctx, s->registry, e) || amm_load_plugins(&s->ctx, s->plugins, e)) return -1;
   s->loaded = 1;
+  for (int i = 0; i < s->navoid && i < 32; i++) { s->ctx.avoid[i].start = s->avoid[i].start; s->ctx.avoid[i].end = s->avoid[i].end; }
+  s->ctx.navoid = s->navoid < 32 ? s->navoid : 32;
   if (amm_select_build(&s->ctx, s->build ? s->build : s->ctx.builds[0].id, e) ||
       amm_resolve(&s->ctx, s->settings, e) || amm_layout(&s->ctx, e)) return -1;
   return 0;

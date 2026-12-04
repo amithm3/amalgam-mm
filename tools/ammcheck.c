@@ -75,6 +75,7 @@ static void schema(struct amm_ctx *c) {
 int main(int argc, char **argv) {
   const char *reg = "registry", *plugins = "plugins", *settings = NULL, *build = NULL, *image = NULL;
   int do_apply = 0, do_schema = 0; const char *state_of = NULL;
+  struct amm_ctx c = {0};
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "-r") && i + 1 < argc) reg = argv[++i];
     else if (!strcmp(argv[i], "-p") && i + 1 < argc) plugins = argv[++i];
@@ -83,10 +84,14 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "-i") && i + 1 < argc) image = argv[++i];
     else if (!strcmp(argv[i], "--apply")) do_apply = 1;
     else if (!strcmp(argv[i], "--schema")) do_schema = 1;
+    else if (!strcmp(argv[i], "--avoid") && i + 1 < argc && c.navoid < 32) {   /* start-end: as the host learns them */
+      char *dash = strchr(argv[++i], '-');
+      if (dash) { c.avoid[c.navoid].start = strtoull(argv[i], NULL, 0); c.avoid[c.navoid].end = strtoull(dash + 1, NULL, 0); c.navoid++; }
+    }
     else if (!strcmp(argv[i], "--state-of") && i + 1 < argc) state_of = argv[++i];
     else { fprintf(stderr, "usage: ammcheck [-r registry] [-p plugins] [-s settings.json] [-b build | -i image] [--apply] [--schema]\n"); return 2; }
   }
-  struct amm_ctx c = {0}; char err[AMM_ERR] = "";
+  char err[AMM_ERR] = "";
   struct image im = {-1, NULL, 0, 0};
   struct amm_mem_io io = {&im, img_read, img_write};
   int rc = 1;

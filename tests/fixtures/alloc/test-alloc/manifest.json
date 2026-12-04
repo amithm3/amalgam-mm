@@ -1,0 +1,35 @@
+{
+  "standard": 1,
+  "id": "test-alloc",
+  "name": "Placed-memory fixture",
+  "author": "tests",
+  "license": "GPL-3.0",
+  "builds": [
+    "01.002.001"
+  ],
+  "fixes": [
+    {
+      "id": "consts",
+      "feature": "camera.no_shake",
+      "label": "Placed constants",
+      "apply": "launch",
+      "default": true,
+      "memory": [
+        {
+          "name": "consts",
+          "kind": "rodata",
+          "size": 32,
+          "align": 16,
+          "init": "0000803f0000803f0000803f0000803f"
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0x1000",
+          "orig": "48",
+          "new": "90"
+        }
+      ]
+    }
+  ]
+}
