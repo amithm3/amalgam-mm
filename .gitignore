@@ -5,3 +5,4 @@ host/ui_html.h
 settings.json
 host/ps5/bundle.h
 host/ps5/tab_code.h
+engines/

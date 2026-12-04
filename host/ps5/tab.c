@@ -23,6 +23,7 @@ static uint64_t g_rowrec[TAB_MAX_ROWS];
 static uint32_t g_ring_seen;
 int tab_probe;
 static int g_nrows, g_live;
+int g_dropped;   /* features left out because the tab is full (they stay in the web UI) */
 
 static uint32_t joaat(const char *s) {
   uint32_t h = 0;
@@ -88,12 +89,23 @@ static uint32_t row_value(const struct amm_ctx *c, const struct row *r) {
   return 0;
 }
 
+static int tab_build(const struct amm_ctx *c, const struct amm_mem_io *io, char *err, int max_rows);
+/* as many rows as fit: the text and row tables share a fixed area, so retry with one row fewer until they do */
 int tab_install(const struct amm_ctx *c, const struct amm_mem_io *io, char *err) {
+  int max_rows = (int)((TAB_RW_END - TAB_RW_DYN) / (MEMBER_SZ + 8));
+  if (max_rows > TAB_MAX_ROWS) max_rows = TAB_MAX_ROWS;
+  for (; max_rows >= 4; max_rows--) {
+    int r = tab_build(c, io, err, max_rows);
+    if (r >= 0 || !strstr(err, "fit")) return r;
+  }
+  return -1;
+}
+static int tab_build(const struct amm_ctx *c, const struct amm_mem_io *io, char *err, int max_rows) {
   struct area ro = {TAB_RO, TAB_RO_END, calloc(1, TAB_RO_END - TAB_RO), TAB_RO_DYN - TAB_RO};
   struct area rw = {TAB_RW, TAB_RW_END, calloc(1, TAB_RW_END - TAB_RW), TAB_RW_DYN - TAB_RW};
   struct texts T = {0};
   int rc = -1;
-  g_nrows = 0; g_live = 0;
+  g_nrows = 0; g_live = 0; g_dropped = 0;
   if (!ro.buf || !rw.buf) { snprintf(err, AMM_ERR, "out of memory"); goto out; }
   const uint32_t PAGE = joaat("amm_page"), TAB_NAME = joaat("ammtab"), TAB_TITLE = joaat("amm_tab");
   text(&T, "amm_tab", "Mods");
@@ -105,7 +117,7 @@ int tab_install(const struct amm_ctx *c, const struct amm_mem_io *io, char *err)
       if (strcmp(c->feature_cats[fi], CATS[ci])) continue;
       struct amm_fix *prov[32]; int n = amm_providers(c, c->features[fi], prov, 32);
       if (!n || n > 16) continue;
-      if (g_nrows >= TAB_MAX_ROWS) break;
+      if (g_nrows >= max_rows) { g_dropped++; continue; }
       struct row *r = &g_rows[g_nrows]; memset(r, 0, sizeof *r);
       r->kind = ROW_FEATURE; r->nprov = n; r->slider = n > 1;
       snprintf(r->feature, sizeof r->feature, "%s", c->features[fi]);
@@ -123,7 +135,7 @@ int tab_install(const struct amm_ctx *c, const struct amm_mem_io *io, char *err)
       } else snprintf(desc[g_nrows], sizeof desc[0], "%s by %s. %s", shown->label, shown->plugin->author, when);
       sec_of[g_nrows] = ci;
       g_nrows++;
-      for (int s = 0; act && s < act->nsettings && g_nrows < TAB_MAX_ROWS; s++) {
+      for (int s = 0; act && s < act->nsettings && g_nrows < max_rows; s++) {
         const struct amm_setting *S = &act->settings[s];
         struct row *w = &g_rows[g_nrows]; memset(w, 0, sizeof *w);
         w->kind = ROW_SETTING; w->stype = S->type; w->slider = S->type != AMM_BOOL; w->min = S->min;
@@ -279,12 +291,12 @@ void tab_sync(struct amm_server *s, const struct amm_mem_io *io) {
 
 int tab_queries(const struct amm_mem_io *io, uint32_t *ids, int *rows, uint32_t *callers, int max) {
   if (!g_live) return 0;
-  uint32_t ring[4 + 32 * 4];
+  uint32_t ring[4 + 8 * 4];
   if (io->read(io->user, TAB_RING, ring, sizeof ring)) return 0;
   uint32_t count = ring[0], n = 0;
-  if (count - g_ring_seen > 32) g_ring_seen = count - 32;   /* older entries were overwritten */
+  if (count - g_ring_seen > 8) g_ring_seen = count - 8;   /* older entries were overwritten */
   for (; g_ring_seen < count && (int)n < max; g_ring_seen++, n++) {
-    const uint32_t *e = ring + 4 + 4 * (g_ring_seen & 31);
+    const uint32_t *e = ring + 4 + 4 * (g_ring_seen & 7);
     ids[n] = e[0]; callers[n] = e[2] - (uint32_t)B; rows[n] = -1;
     for (int i = 0; i < g_nrows; i++) if ((uint32_t)(B + g_rowrec[i]) == e[1]) rows[n] = i;
   }

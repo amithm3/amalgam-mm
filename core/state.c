@@ -44,7 +44,7 @@ char *amm_state_json(const struct amm_ctx *c) {
       if (F->active) json_set(f, "active", str(ref));
       struct json *o = push(ps, json_new(J_OBJ));
       json_set(o, "ref", str(ref)); json_set(o, "plugin", str(F->plugin->id)); json_set(o, "label", str(F->label));
-      json_set(o, "by", str(F->plugin->author)); json_set(o, "description", str(F->desc));
+      json_set(o, "by", str(F->author ? F->author : F->plugin->author)); json_set(o, "description", str(F->desc));
       json_set(o, "apply", str(amm_apply_name(F->apply))); json_set(o, "default", boolean(F->def));
       if (F->service_elf) {
         struct json *sv = json_obj(o, "service");

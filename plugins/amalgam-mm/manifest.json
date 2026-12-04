@@ -29,8 +29,8 @@
           "what": "tab code (text lookup, rows)"
         },
         {
-          "rva": "0x8f69580",
-          "len": 320,
+          "rva": "0x8f6a270",
+          "len": 256,
           "what": "tab code (tab, strings, attributes)"
         },
         {

@@ -25,7 +25,7 @@ print(bool($expr))" 2>/dev/null)
   else fail=$((fail+1)); echo "FAIL $name (HTTP $got, check=$ok)"; printf '%s\n' "$body" | cut -c1-300 | sed 's/^/     /'; fi
 }
 
-check "state: three plugins, weather has three providers" 200 "len(P)==6 and len(F['world.weather.dynamic']['providers'])==5 and len(F['framegen']['providers'])==2" -- GET /api/state
+check "state: seven plugins, weather has five providers" 200 "len(P)==7 and len(F['world.weather.dynamic']['providers'])==5 and len(F['framegen']['providers'])==3" -- GET /api/state
 check "UI page is served" 200 "True" -- GET /api/state
 curl -s "http://127.0.0.1:$PORT/" | grep -q "Amalgam Mod Manager" && { pass=$((pass+1)); echo "ok   UI page"; } || { fail=$((fail+1)); echo "FAIL UI page"; }
 check "pick another weather provider" 200 "F['world.weather.dynamic']['active']=='vi-patch/weather-classic'" -- POST /api/select '{"feature":"world.weather.dynamic","ref":"vi-patch/weather-classic"}'
@@ -39,10 +39,11 @@ check "disable a plugin: its fixes go off" 200 "not P['test-good']['enabled'] an
 check "enable it again: its choice comes back" 200 "P['test-good']['enabled'] and F['postfx.no_bloom']['active']=='test-good/bloom'" -- POST /api/plugin '{"id":"test-good","enabled":true}'
 check "uninstall: plugin and its choices are gone" 200 "'test-good' not in P and F['postfx.no_bloom']['active'] is None" -- POST /api/uninstall '{"id":"test-good"}'
 check "a conflicting plugin is not installed" 409 "'conflict' in j['error']" -- POST /api/install @tests/fixtures/conflict/test-conflict/manifest.json
-check "after the refused install the library is unchanged" 200 "'test-conflict' not in P and len(P)==6 and not j['error']" -- GET /api/state
+check "after the refused install the library is unchanged" 200 "'test-conflict' not in P and len(P)==7 and not j['error']" -- GET /api/state
 check "a broken manifest is refused" 409 "'not a plugin manifest' in j['error']" -- POST /api/install '{"id":"x"}'
 check "sources keep https URLs only" 200 "j['sources']==['https://example.com/catalog.json']" -- POST /api/sources '{"sources":["https://example.com/catalog.json","http://insecure/x.json"]}'
-check "frame-gen provider shows its service" 200 "[p for p in F['framegen']['providers'] if p['plugin']=='lpz-framegen'][0]['service']['claims']==16" -- GET /api/state
+check "frame-gen provider shows its service" 200 "[p for p in F['framegen']['providers'] if p['plugin']=='lpz-framegen'][0]['service']['elf']=='lpz-engine.elf'" -- GET /api/state
+check "choosing LPZ frame gen turns off what it can't run with, and says so" 200 "F['framegen']['active']=='lpz-framegen/framegen' and F['system.close_fix']['active'] is None and 'turned off' in j['message']" -- POST /api/select '{"feature":"framegen","ref":"lpz-framegen/framegen"}'
 check "disable VI-Patch: its features fall back or go off" 200 "F['postfx.no_vignette']['active'] is None and F['world.weather.dynamic']['active'] is None" -- POST /api/plugin '{"id":"vi-patch","enabled":false}'
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

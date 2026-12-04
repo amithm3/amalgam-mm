@@ -56,6 +56,7 @@ static const struct amm_setting *setting(const struct amm_fix *F, const char *t,
  *   {rel32:T,+N}    the same when N more bytes (an immediate) follow the displacement in the instruction
  *   {abs64:T}       the absolute address of T
  *   {u8:S} {u32:S}  the current value of this fix's setting S
+ *   {pick:S|v=hex;v=hex;...}  the bytes listed for S's current value (e.g. a float scale per resolution)
  * T is "<memory>[+offset]" of the same fix or "game+0x<rva>". */
 static int resolve(const struct amm_fix *F, const char *tmpl, uint64_t at, uint8_t *out, size_t max, char *err, const char *what) {
   size_t n = 0; const char *p = tmpl;
@@ -83,6 +84,26 @@ static int resolve(const struct amm_fix *F, const char *tmpl, uint64_t at, uint8
         if (n + 8 > max) return E("%s/%s: %s: too long", F->plugin->id, F->id, what);
         t += AMM_BASE;
         for (int i = 0; i < 8; i++) out[n++] = (uint8_t)(t >> (8 * i));
+      } else if (kl == 4 && !strncmp(p + 1, "pick", 4)) {
+        const char *bar = memchr(arg, '|', al);
+        const struct amm_setting *S = bar ? setting(F, arg, (size_t)(bar - arg)) : NULL;
+        if (!S) return E("%s/%s: %s: {pick:...} needs a setting of this fix", F->plugin->id, F->id, what);
+        const char *q = bar + 1; int found = 0;
+        while (q < close && !found) {
+          const char *eq = memchr(q, '=', (size_t)(close - q)), *semi = memchr(q, ';', (size_t)(close - q));
+          if (!semi) semi = close;
+          if (!eq || eq > semi) return E("%s/%s: %s: bad {pick:...} entry", F->plugin->id, F->id, what);
+          if (strtol(q, NULL, 0) == S->value) {
+            char hx[512]; size_t hl = (size_t)(semi - eq - 1);
+            if (hl >= sizeof hx) return E("%s/%s: %s: {pick:...} value too long", F->plugin->id, F->id, what);
+            memcpy(hx, eq + 1, hl); hx[hl] = 0;
+            int k = amm_hex(hx, out + n, max - n);
+            if (k < 0) return E("%s/%s: %s: bad hex in {pick:...}", F->plugin->id, F->id, what);
+            n += (size_t)k; found = 1;
+          }
+          q = semi + 1;
+        }
+        if (!found) return E("%s/%s: %s: no bytes listed for %s = %ld", F->plugin->id, F->id, what, S->id, S->value);
       } else if ((kl == 2 && !strncmp(p + 1, "u8", 2)) || (kl == 3 && !strncmp(p + 1, "u32", 3))) {
         const struct amm_setting *S = setting(F, arg, al);
         if (!S) return E("%s/%s: %s: unknown setting in placeholder", F->plugin->id, F->id, what);

@@ -9,6 +9,7 @@
 int tab_install(const struct amm_ctx *c, const struct amm_mem_io *io, char *err);
 /* research: rows with several versions become list widgets (kind 2), and the game's attribute queries are logged */
 extern int tab_probe;
+extern int g_dropped;   /* features left out of the last tab because it was full */
 /* attribute queries the game made since the last call: {attribute id, row index or -1} pairs; returns the count */
 int tab_queries(const struct amm_mem_io *io, uint32_t *ids, int *rows, uint32_t *callers, int max);
 /* Once a second while the game runs: a row changed in the game becomes a selection or a setting through the

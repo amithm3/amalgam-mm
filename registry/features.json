@@ -47,7 +47,7 @@
     },
     {
       "id": "timing.fps_cap",
-      "label": "Frame rate cap",
+      "label": "Frame rate",
       "category": "Performance"
     },
     {
@@ -109,6 +109,56 @@
       "id": "manager.settings_tab",
       "label": "Mods tab in the game’s Settings",
       "category": "Manager"
+    },
+    {
+      "id": "character.no_clothing",
+      "label": "No clothing",
+      "category": "Characters"
+    },
+    {
+      "id": "character.lucia_replacement",
+      "label": "Replace Lucia",
+      "category": "Characters"
+    },
+    {
+      "id": "content.uncensored",
+      "label": "Uncensored",
+      "category": "Characters"
+    },
+    {
+      "id": "render.pro_preset",
+      "label": "PS5 preset on PS5 Pro",
+      "category": "Performance"
+    },
+    {
+      "id": "display.aspect",
+      "label": "Aspect ratio",
+      "category": "Display"
+    },
+    {
+      "id": "display.output_res",
+      "label": "Output resolution",
+      "category": "Display"
+    },
+    {
+      "id": "render.pro_rt_half",
+      "label": "Half-res ray tracing (Pro)",
+      "category": "Performance"
+    },
+    {
+      "id": "render.pro_taa2u",
+      "label": "TAA2U instead of PSSR (Pro)",
+      "category": "Performance"
+    },
+    {
+      "id": "graphics.lod_scale",
+      "label": "Level of detail",
+      "category": "Graphics"
+    },
+    {
+      "id": "ui.fps_counter",
+      "label": "FPS counter",
+      "category": "Display"
     }
   ]
 }

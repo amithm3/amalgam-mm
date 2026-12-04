@@ -79,6 +79,7 @@ static int settings_change(struct amm_server *s, struct json *cfg, char *err) {
 }
 
 static pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
+static const char *x_plural(int n) { return n == 1 ? "it (it applies its own)" : "them (it applies its own)"; }
 
 /* activity ring (own lock: the host adds events while a request holds g_mx) */
 #define NEV 40
@@ -111,9 +112,27 @@ static struct json *events_json(void) {
 void amm_server_lock(struct amm_server *s) { (void)s; pthread_mutex_lock(&g_mx); }
 void amm_server_unlock(struct amm_server *s) { (void)s; pthread_mutex_unlock(&g_mx); }
 
+/* last message about features switched off to make room (read by the API reply) */
+static char g_also[300];
 static int select_locked(struct amm_server *s, const char *feature, const char *ref, char *err) {
   struct json *cfg = settings_load(s);
   json_set(json_obj(cfg, "select"), feature, json_new_str(ref));
+  /* a version that can't run with other features (e.g. a frame generator that applies its own close fix) turns them
+   * off, and says so, instead of leaving the user with an error to work out */
+  g_also[0] = 0;
+  for (int i = 0; s->loaded && i < s->ctx.nplugins; i++) for (int k = 0; k < s->ctx.plugins[i].nfixes; k++) {
+    const struct amm_fix *F = &s->ctx.plugins[i].fixes[k]; char r[160];
+    snprintf(r, sizeof r, "%s/%s", F->plugin->id, F->id);
+    if (strcmp(r, ref)) continue;
+    size_t o = 0;
+    for (int x = 0; x < F->nexcludes; x++) {
+      const char *label = F->excludes[x];
+      for (int f = 0; f < s->ctx.nfeatures; f++) if (!strcmp(s->ctx.features[f], F->excludes[x])) label = s->ctx.feature_labels[f];
+      json_set(json_obj(cfg, "select"), F->excludes[x], json_new_str("off"));
+      o += (size_t)snprintf(g_also + o, o < sizeof g_also ? sizeof g_also - o : 0, "%s%s", o ? ", " : "", label);
+    }
+    if (o && o < sizeof g_also) snprintf(g_also + o, sizeof g_also - o, " turned off: %s can't run with %s", F->plugin->short_name, x_plural(F->nexcludes));
+  }
   int rc = settings_change(s, cfg, err);
   json_free(cfg);
   return rc;
@@ -193,7 +212,7 @@ static int api(struct amm_server *s, const char *method, const char *path, const
   if (!strcmp(path, "/api/select")) {
     const char *f = json_str(req, "feature"), *ref = json_str(req, "ref");
     if (!f || !ref) snprintf(err, sizeof err, "need feature and ref");
-    else { rc = select_locked(s, f, ref, err); snprintf(m, sizeof m, "%s: %s", f, ref); }
+    else { rc = select_locked(s, f, ref, err); if (g_also[0]) snprintf(m, sizeof m, "%s", g_also); else snprintf(m, sizeof m, "%s: %s", f, ref); }
   } else if (!strcmp(path, "/api/value")) {
     const char *ref = json_str(req, "ref"); struct json *v = json_get(req, "value");
     if (!ref || !v || (v->type != J_NUM && v->type != J_BOOL)) snprintf(err, sizeof err, "need ref and a numeric value");

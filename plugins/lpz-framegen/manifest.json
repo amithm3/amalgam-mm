@@ -14,13 +14,14 @@
     {
       "id": "framegen",
       "feature": "framegen",
-      "label": "MihawkGen 30 → 60 (LPZ)",
+      "label": "MihawkGen 30 -> 60 (LPZ)",
       "apply": "launch",
       "default": false,
-      "description": "LPZ's MihawkGen: the game runs its own 30 FPS and a generated frame fills every other refresh of a 60 Hz display. Its code lives at the end of the game's .eh_frame, clear of VI-Patch's code caves.",
+      "description": "LPZ's MihawkGen: the game runs its own 30 FPS and a generated frame fills every other refresh of a 60 Hz display. Base PS5 and a 60 Hz display only. LPZ always applies its own close-game fix, motion-blur fix and render scale, so those features must be off here. Settings apply at the next game launch.",
       "service": {
-        "elf": "lpz-framegen.elf",
-        "source": "https://github.com/Lilpez/LPZ-Framegen"
+        "elf": "lpz-engine.elf",
+        "source": "https://github.com/Lilpez/LPZ-Framegen/releases/tag/v1.3.3",
+        "note": "LPZ Framegen v1.3.3's own launcher, driven through /data/lpz/config.txt with its extra fixes off"
       },
       "claims": [
         {
@@ -103,6 +104,31 @@
           "rva": "0x8b03968",
           "orig": "0000c08501000000",
           "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x65742c0",
+          "orig": "488d9d54feffff",
+          "what": "LPZ's close-game fix (always on)"
+        },
+        {
+          "rva": "0x4067792",
+          "orig": "8a8028050000",
+          "what": "LPZ's motion-blur fix (always on)"
+        },
+        {
+          "rva": "0x64bbf36",
+          "orig": "8a8028050000",
+          "what": "LPZ's motion-blur fix (always on)"
+        },
+        {
+          "rva": "0xa3ea780",
+          "len": 8,
+          "what": "pad import slot (LPZ menu shortcuts)"
+        },
+        {
+          "rva": "0xa3eaab8",
+          "len": 8,
+          "what": "flip-rate import slot (holds 60 Hz)"
         }
       ],
       "settings": [
@@ -123,7 +149,24 @@
           "deliver": {
             "service": "res_pct"
           }
+        },
+        {
+          "id": "sharp",
+          "label": "Sharpness",
+          "type": "range",
+          "min": 0,
+          "max": 6,
+          "default": 4,
+          "apply": "launch",
+          "deliver": {
+            "service": "nitidez"
+          }
         }
+      ],
+      "excludes": [
+        "system.close_fix",
+        "postfx.no_motion_blur",
+        "render.scale"
       ]
     },
     {

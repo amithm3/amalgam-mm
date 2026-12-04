@@ -177,6 +177,7 @@ static int load_fix(struct amm_ctx *c, struct amm_plugin *P, struct amm_fix *F, 
   F->plugin = P;
   F->id = xstrdup(json_str(f, "id")); F->feature = xstrdup(json_str(f, "feature"));
   F->label = xstrdup(json_str(f, "label")); F->desc = xstrdup(json_str(f, "description"));
+  F->author = xstrdup(json_str(f, "author"));
   char where[512]; snprintf(where, sizeof where, "%s: fix %s", mpath, F->id ? F->id : "?");
   if (!ident_ok(F->id)) return E("%s: invalid fix id", mpath);
   if (!F->feature || !known_feature(c, F->feature)) return E("%s: feature \"%s\" is not in registry/features.json", where, F->feature ? F->feature : "");
@@ -341,7 +342,7 @@ void amm_free(struct amm_ctx *c) {
       for (int x = 0; x < F->nclaims; x++) { free(F->claims[x].what); free(F->claims[x].orig); }
       free(F->patches); free(F->mems); free(F->settings); free(F->requires); free(F->excludes); free(F->claims);
       free(F->service_elf); free(F->service_source);
-      free(F->id); free(F->feature); free(F->label); free(F->desc);
+      free(F->id); free(F->feature); free(F->label); free(F->desc); free(F->author);
     }
     for (int k = 0; k < P->nbuilds; k++) free(P->builds[k]);
     free(P->builds); free(P->fixes);

@@ -16,9 +16,12 @@ import sys
 import tempfile
 
 B = 0x400000
+# in the two gaps nobody else uses: VI-Patch's caves fill most of the page (first person below 0x8f6937c, no clothing
+# from 0x8f69580 and at 0x8f6a39e, ultrawide up to 0x8f6a26c), ps5-mvfg's FPS counter sits at 0x8f69480, gk's 120 Hz
+# wrapper at 0x8f69500
 CODE_A, CODE_A_END = 0x8f69380, 0x8f69400
-CODE_B, CODE_B_END = 0x8f69580, 0x8f69680
-CODE_C, CODE_C_END = 0x8f69680, 0x8f696c0
+CODE_B, CODE_B_END = 0x8f6a270, 0x8f6a330
+CODE_C, CODE_C_END = 0x8f6a330, 0x8f6a370
 RO, RO_END = 0xa3eda40, 0xa3ef400   # 0xa3ef400..0xa3ef800 is left to plugins; from 0xa3ef800 the game writes its own data at runtime
 RW, RW_END = 0xe7c5500, 0xe7c6000
 MAX_ROWS, MAX_TEXTS = 24, 96
@@ -33,8 +36,8 @@ TEXT_TBL = ROW_LIST + 8 * (MAX_ROWS + 1)
 TEXT_TBL = (TEXT_TBL + 15) & ~15
 RO_DYN = (TEXT_TBL + 8 + 16 * MAX_TEXTS + 15) & ~15   # objects, strings, row records from here
 HEAD = RW                      # registry head the rows are registered into
-RING = RW + 0x40               # attribute-query log: u32 count, pad, then 32 x {u32 id, u32 row record, u32 caller, pad}
-RW_DYN = RW + 0x250            # values, members
+RING = RW + 0x40               # attribute-query log (research): u32 count, pad, then 8 x {u32 id, u32 row record, u32 caller, pad}
+RW_DYN = RW + 0xd0             # values, members
 
 H_TEXT, H_TEXT_ORIG, TEXT_RESUME = 0x1f6b348, '4155415453', 0x1f6b34d
 H_TAB, H_TAB_ORIG = 0x51d2085, 'ff9080000000'
@@ -112,7 +115,7 @@ amm_attr_log:                  # provider slot 1: note the attribute id and the 
     lea rcx, [rip + RING]
     mov eax, dword ptr [rcx]
     inc dword ptr [rcx]
-    and eax, 31
+    and eax, 7
     shl eax, 4
     add rcx, rax
     mov dword ptr [rcx + 16], esi

@@ -5,12 +5,385 @@
   "short": "HSgod",
   "author": "HSgod",
   "license": "GPL-3.0",
-  "version": "1.32",
-  "credits": "HSgod (https://github.com/HSgod/ps5-fpsunlocker-gta6; weather_fix as of commit dcf9e1f); the close-game fix follows Eizovoid's lead, as HSgod credits",
+  "version": "1.32 (main eb30644)",
+  "credits": "HSgod (https://github.com/HSgod/ps5-fpsunlocker-gta6). HSgod credits illusionyy (120 Hz method), Eizovoid (close-game lead), Criminai (fwTimer offsets), OverkillLabs3 (graphics-settings map, resolution rounding) and armanate (runtime patcher). Not ported (they need HSgod's own runtime code): HDMI 120 Hz negotiation, pro_highres and base_highres heap expansion, and his frame generation.",
   "builds": [
     "01.002.001"
   ],
   "fixes": [
+    {
+      "id": "fps-cap",
+      "feature": "timing.fps_cap",
+      "label": "FPS cap",
+      "description": "The game is held at the chosen frame rate, and the fwTimer floor drops from 1/30 s to 1/3000 s so it runs at normal speed above 30 FPS.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f73e51",
+          "orig": "8b831c0e0000",
+          "new": "b8{u32:fps}90"
+        },
+        {
+          "rva": "0x40d2be1",
+          "orig": "418b8604020000",
+          "new": "b8{u32:fps}6690"
+        },
+        {
+          "rva": "0x3f73ecd",
+          "orig": "8b8014060000",
+          "new": "b8b80b000090"
+        },
+        {
+          "rva": "0x41ec831",
+          "orig": "c5fa110567ec9b06",
+          "new": "9090909090909090"
+        }
+      ],
+      "settings": [
+        {
+          "id": "fps",
+          "label": "Frame rate",
+          "type": "choice",
+          "values": [
+            30,
+            40,
+            45,
+            50,
+            60,
+            120
+          ],
+          "names": [
+            "30",
+            "40",
+            "45",
+            "50",
+            "60",
+            "120 (needs 120 Hz)"
+          ],
+          "default": 60,
+          "apply": "launch"
+        }
+      ]
+    },
+    {
+      "id": "render-scale",
+      "feature": "render.scale",
+      "label": "Render resolution (HSgod)",
+      "description": "TAA2U (base PS5) and PSSR (Pro) render at the chosen share of 4K, rounded so width and height stay multiples of 4 (HSgod's computation). Above 67 % needs HSgod's high-resolution heap, which isn't ported.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x62eadc0",
+          "orig": "c4e2791805230c9903c5f8138790000000c3",
+          "new": "b8{pick:pct|50=9607003f;55=63d40c3f;60=2fa1193f;65=fc6d263f;67=40b22a3f}898790000000898794000000c3"
+        },
+        {
+          "rva": "0x62e6bc5",
+          "orig": "4181f870080000751a81f9",
+          "new": "b8{pick:pct|50=9607003f;55=63d40c3f;60=2fa1193f;65=fc6d263f;67=40b22a3f}c5f96ec0eb37"
+        }
+      ],
+      "settings": [
+        {
+          "id": "pct",
+          "label": "Scale",
+          "type": "choice",
+          "values": [
+            50,
+            55,
+            60,
+            65,
+            67
+          ],
+          "names": [
+            "50 % (1920x1080)",
+            "55 % (2112x1188)",
+            "60 % (2304x1296)",
+            "65 % (2496x1404)",
+            "67 % (2560x1440)"
+          ],
+          "default": 50,
+          "apply": "launch"
+        }
+      ]
+    },
+    {
+      "id": "output-res",
+      "feature": "display.output_res",
+      "label": "Output resolution",
+      "description": "The game outputs at 1440p or 1080p instead of 4K.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f73db4",
+          "orig": "8b83100e0000",
+          "new": "b8{pick:out|1440=000a0000;1080=80070000}90"
+        },
+        {
+          "rva": "0x3f73dc9",
+          "orig": "8b83140e0000",
+          "new": "b8{pick:out|1440=a0050000;1080=38040000}90"
+        },
+        {
+          "rva": "0x3f73dd7",
+          "orig": "8b8b140e0000",
+          "new": "b9{pick:out|1440=a0050000;1080=38040000}90"
+        }
+      ],
+      "settings": [
+        {
+          "id": "out",
+          "label": "Output",
+          "type": "choice",
+          "values": [
+            1440,
+            1080
+          ],
+          "names": [
+            "2560x1440",
+            "1920x1080"
+          ],
+          "default": 1440,
+          "apply": "launch"
+        }
+      ]
+    },
+    {
+      "id": "pro-rt-half",
+      "feature": "render.pro_rt_half",
+      "label": "Half-resolution ray tracing (PS5 Pro)",
+      "description": "PS5 Pro only: ray-traced effects at half resolution.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x6326444",
+          "orig": "8b4f54",
+          "new": "31c990"
+        },
+        {
+          "rva": "0x62fee1f",
+          "orig": "458b7e54",
+          "new": "4531ff90"
+        },
+        {
+          "rva": "0x630e948",
+          "orig": "8bb864040000",
+          "new": "31ff90909090"
+        },
+        {
+          "rva": "0x2998c33",
+          "orig": "8bb864040000",
+          "new": "31ff90909090"
+        }
+      ]
+    },
+    {
+      "id": "pro-taa2u",
+      "feature": "render.pro_taa2u",
+      "label": "TAA2U instead of PSSR (PS5 Pro)",
+      "description": "PS5 Pro only: uses the TAA2U scale path instead of PSSR.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x2afc2c9",
+          "orig": "ff5010",
+          "new": "909090"
+        }
+      ]
+    },
+    {
+      "id": "low-shadows-1",
+      "feature": "graphics.low_shadows",
+      "label": "Lighter shadows (level 1)",
+      "description": "Shadow map tier 1 (1280).",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f74417",
+          "orig": "8b83640c0000",
+          "new": "b80100000090"
+        }
+      ]
+    },
+    {
+      "id": "low-shadows-2",
+      "feature": "graphics.low_shadows",
+      "label": "Lighter shadows (level 2)",
+      "description": "Level 1 plus lighter shadow cascades.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f74417",
+          "orig": "8b83640c0000",
+          "new": "b80100000090"
+        },
+        {
+          "rva": "0x3f74350",
+          "orig": "8b8068050000",
+          "new": "31c090909090"
+        }
+      ]
+    },
+    {
+      "id": "low-shadows-3",
+      "feature": "graphics.low_shadows",
+      "label": "Lighter shadows (level 3)",
+      "description": "Level 2 plus two more shadow features off.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f74417",
+          "orig": "8b83640c0000",
+          "new": "b80100000090"
+        },
+        {
+          "rva": "0x3f74350",
+          "orig": "8b8068050000",
+          "new": "31c090909090"
+        },
+        {
+          "rva": "0x41bc678",
+          "orig": "8a884d050000",
+          "new": "b10090909090"
+        },
+        {
+          "rva": "0x2f2e07d",
+          "orig": "8a8b3c010000",
+          "new": "b10090909090"
+        }
+      ]
+    },
+    {
+      "id": "low-reflections",
+      "feature": "graphics.low_reflections",
+      "label": "Lighter reflections",
+      "description": "Smaller reflection map.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f73f11",
+          "orig": "83bb880c000000",
+          "new": "39c09090909090"
+        }
+      ]
+    },
+    {
+      "id": "low-volumetrics",
+      "feature": "graphics.low_volumetrics",
+      "label": "Lighter volumetrics",
+      "description": "Volumetric raymarch and light at tier 0.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f741b9",
+          "orig": "8b83a80d0000",
+          "new": "31c090909090"
+        },
+        {
+          "rva": "0x3f741c5",
+          "orig": "8b83a40d0000",
+          "new": "31c090909090"
+        }
+      ]
+    },
+    {
+      "id": "low-bvh",
+      "feature": "graphics.low_bvh",
+      "label": "Lighter ray-tracing (BVH)",
+      "description": "Lighter ray-tracing acceleration structure.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f7444f",
+          "orig": "8b83bc0c0000",
+          "new": "31c090909090"
+        }
+      ]
+    },
+    {
+      "id": "lod-scale",
+      "feature": "graphics.lod_scale",
+      "label": "Level of detail",
+      "description": "Distance scale for level-of-detail switching.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f73f47",
+          "orig": "c5fa1083e80c0000c5fa1105b1298209",
+          "new": "b8{pick:lod|50=0000003f;60=9a99193f;70=3333333f;80=cdcc4c3f;90=6666663f}c5f96ec08905{rel32:game+0xd796908}90"
+        }
+      ],
+      "settings": [
+        {
+          "id": "lod",
+          "label": "LOD scale",
+          "type": "choice",
+          "values": [
+            50,
+            60,
+            70,
+            80,
+            90
+          ],
+          "names": [
+            "50 %",
+            "60 %",
+            "70 %",
+            "80 %",
+            "90 %"
+          ],
+          "default": 80,
+          "apply": "launch"
+        }
+      ]
+    },
+    {
+      "id": "no-motion-blur",
+      "feature": "postfx.no_motion_blur",
+      "label": "No motion blur",
+      "description": "Motion blur off: mov al,[rax+0x528] -> xor al,al at both sites.",
+      "apply": "paused",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x4067792",
+          "orig": "8a8028050000",
+          "new": "30c090909090"
+        },
+        {
+          "rva": "0x64bbf36",
+          "orig": "8a8028050000",
+          "new": "30c090909090"
+        }
+      ]
+    },
+    {
+      "id": "close-fix",
+      "feature": "system.close_fix",
+      "label": "Close-game fix",
+      "description": "Skips the synchronous SAVEDATAA00 / SPACECHECK00.dat probe, so closing the game no longer gives CE-108255-1.",
+      "apply": "launch",
+      "default": true,
+      "patches": [
+        {
+          "rva": "0x65742c0",
+          "orig": "488d9d54feffff",
+          "new": "31dbe9{rel32:game+0x6574710}"
+        }
+      ]
+    },
     {
       "id": "weather",
       "feature": "world.weather.dynamic",
@@ -60,21 +433,6 @@
         }
       ],
       "default": true
-    },
-    {
-      "id": "close-fix",
-      "feature": "system.close_fix",
-      "label": "Close-game fix",
-      "description": "Skips the synchronous SAVEDATAA00 / SPACECHECK00.dat probe, so closing the game no longer gives CE-108255-1.",
-      "apply": "launch",
-      "default": true,
-      "patches": [
-        {
-          "rva": "0x65742c0",
-          "orig": "488d9d54feffff",
-          "new": "31dbe949040000"
-        }
-      ]
     }
   ]
 }

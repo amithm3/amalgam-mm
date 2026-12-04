@@ -13,6 +13,7 @@
 #include "app_info.h"
 #include "bundle.h"
 #include "tab.h"
+#include "engine.h"
 #include <errno.h>
 #include <pthread.h>
 #include <signal.h>
@@ -250,6 +251,8 @@ static int tripped(const char *ref) { for (int i = 0; i < g_ntripped; i++) if (!
 struct snap;
 static void watchdog(void);
 
+static void engine_report(int rc, const char *msg);
+
 /* the last known choice of each fix, so "at the next game start" counts only what just changed */
 static struct { char ref[160]; int active; } g_seen[256];
 static int g_nseen;
@@ -333,6 +336,7 @@ static int on_change(struct amm_server *s, char *err) {
     amm_server_event(s, r == R_NOW ? AMM_EV_INFO : r == R_LATER ? AMM_EV_LATER : AMM_EV_ERROR, ev);
   }
   pthread_mutex_unlock(&g_lock);
+  if (!s->error[0]) { char msg[200]; int rc = engine_sync(&s->ctx, pid > 0, msg, sizeof msg); engine_report(rc, msg); }
   return 0;   /* a live write that fails never undoes the saved choice: it applies at the next launch */
 }
 
@@ -377,6 +381,27 @@ static void watchdog(void) {
     }
   }
   pthread_mutex_unlock(&g_lock);
+}
+
+/* frame-generation engines: keep them in line with the selection; report only what is new */
+static void engine_report(int rc, const char *msg) {
+  static char last[200];
+  if (!rc || !msg[0] || !strcmp(last, msg)) return;
+  snprintf(last, sizeof last, "%s", msg);
+  logf_("engine: %s", msg);
+  amm_server_event(&g_srv, rc < 0 ? AMM_EV_ERROR : rc == 1 ? AMM_EV_LATER : AMM_EV_INFO, msg);
+  char m[240]; snprintf(m, sizeof m, "Amalgam MM: %s", msg); notify(m);
+}
+static void engine_tick(void) {
+  static struct timespec last;
+  struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+  if ((now.tv_sec - last.tv_sec) * 1000L + (now.tv_nsec - last.tv_nsec) / 1000000L < 5000) return;
+  last = now;
+  char msg[200]; amm_server_lock(&g_srv);
+  if (g_srv.error[0]) { amm_server_unlock(&g_srv); return; }   /* an invalid setup starts no engine */
+  int rc = engine_sync(&g_srv.ctx, find_game() > 0, msg, sizeof msg);
+  amm_server_unlock(&g_srv);
+  engine_report(rc, msg);
 }
 
 /* from the watcher loop: the fixes held back at launch, once the game has loaded */
@@ -471,6 +496,7 @@ static void patch_launch(pid_t pid) {
   if (!rc) {   /* hold back fixes with placed memory until the game has loaded */
     for (int i = 0; i < c.nplugins; i++) for (int k = 0; k < c.plugins[i].nfixes; k++) {
       struct amm_fix *F = &c.plugins[i].fixes[k];
+      if (F->active && F->service_elf && strcmp(F->service_elf, "builtin")) { F->active = 0; continue; }   /* the engine's own */
       if (F->active && deferrable(F) && g_ndeferred < 16) {
         snprintf(g_deferred[g_ndeferred++], sizeof g_deferred[0], "%s/%s", F->plugin->id, F->id);
         F->active = 0;
@@ -487,7 +513,10 @@ static void patch_launch(pid_t pid) {
     if (F->active && !strcmp(F->feature, "manager.settings_tab")) tab_rows = tab_install(&c, &io, tab_err);
   }
   kill(pid, SIGCONT);
-  if (tab_rows > 0) { logf_("game %d: Mods tab installed in Settings (%d rows)", pid, tab_rows); tab_save(DIR_DATA "/tab_rows.bin", pid); }
+  if (tab_rows > 0) {
+    logf_("game %d: Mods tab installed in Settings (%d rows)", pid, tab_rows); tab_save(DIR_DATA "/tab_rows.bin", pid);
+    if (g_dropped) { char m[200]; snprintf(m, sizeof m, "The Mods tab is full: %d feature%s only in the web UI", g_dropped, g_dropped == 1 ? " is" : "s are"); amm_server_event(&g_srv, AMM_EV_LATER, m); logf_("%s", m); }
+  }
   else if (tab_err[0]) {
     logf_("game %d: Mods tab not installed: %s", pid, tab_err);
     char m[300]; snprintf(m, sizeof m, "The Mods tab could not be added to the game's Settings: %s", tab_err); amm_server_event(&g_srv, AMM_EV_ERROR, m);
@@ -525,6 +554,7 @@ int main(void) {
   mkdir(DIR_DATA, 0755);
   g_log = fopen(DIR_DATA "/host.log", "a");
   seed();
+  engine_seed();
   logf_("Amalgam Mod Manager host %s", AMM_VERSION);
   tab_probe = access(DIR_DATA "/tab_probe", F_OK) == 0;
   if (tab_probe) logf_("tab probe on: rows with several versions are list widgets; attribute queries are logged");
@@ -559,6 +589,7 @@ int main(void) {
     pid_t pid = find_game();
     if (pid > 0 && pid != last) { last = pid; logf_("game %d started", pid); patch_launch(pid); }
     apply_deferred();
+    engine_tick();
     if (pid > 0) watchdog();
     notify_pending();
     if (pid > 0 && pid == last) {   /* the Mods tab and the manager stay in step */

@@ -1,0 +1,431 @@
+{
+  "standard": 1,
+  "id": "ps5-mvfg",
+  "name": "ps5-mvfg",
+  "short": "mvfg",
+  "author": "Swordpdf",
+  "license": "GPL-3.0",
+  "version": "0.8",
+  "credits": "Swordpdf and the ps5-mvfg contributors (https://github.com/Swordpdf/ps5-mvfg). Its patch sites are credited per fix as ps5-mvfg credits them (Criminal, Eizovoid, ZiZc3, leomars32012-cyber / LPZ Framegen, artjsalina5).",
+  "builds": [
+    "01.002.001"
+  ],
+  "fixes": [
+    {
+      "id": "framegen",
+      "feature": "framegen",
+      "label": "MVFG / LSFG (ps5-mvfg)",
+      "author": "Swordpdf and ps5-mvfg contributors",
+      "apply": "launch",
+      "default": false,
+      "description": "ps5-mvfg's frame generation (base PS5 build): LSFG, FSR3, hybrid or motion-vector generation, 30 -> 60 on a 60 Hz display or 40 -> 120 on 120 Hz. Needs /data/ps5-lsfg/Lossless.dll (Lossless Scaling 3.2.2.0). Its shared data uses the same memory as the manager's Mods tab, so the Mods tab is off while it runs.",
+      "service": {
+        "elf": "mvfg-engine.elf",
+        "source": "https://github.com/Swordpdf/ps5-mvfg/releases/tag/v0.8",
+        "note": "auto-baseps5.elf (v0.8), driven through its /data/ps5-fg-* flag files"
+      },
+      "excludes": [
+        "manager.settings_tab",
+        "timing.fps_cap"
+      ],
+      "claims": [
+        {
+          "rva": "0xa3eaa28",
+          "len": 8,
+          "what": "sceVideoOutRegisterBuffers2 import slot"
+        },
+        {
+          "rva": "0xa3eb400",
+          "len": 8,
+          "what": "direct-memory allocator import slot"
+        },
+        {
+          "rva": "0xa3eb6c0",
+          "len": 8,
+          "what": "sceAgcDcbSetFlip import slot"
+        },
+        {
+          "rva": "0xa3ea780",
+          "len": 8,
+          "what": "scePadReadState import slot (menu)"
+        },
+        {
+          "rva": "0xa34c548",
+          "len": 8,
+          "what": "upscaler vtable slot"
+        },
+        {
+          "rva": "0xa34c4a8",
+          "len": 8,
+          "what": "PSSR upscaler vtable slot"
+        },
+        {
+          "rva": "0x8f6a000",
+          "len": 3877,
+          "what": "display-registration hook code"
+        },
+        {
+          "rva": "0x8f6af80",
+          "len": 53,
+          "what": "world-wait stubs"
+        },
+        {
+          "rva": "0x8f6b000",
+          "len": 2068,
+          "what": "frame-generation thread code"
+        },
+        {
+          "rva": "0xe7c5500",
+          "len": 11008,
+          "what": "shared frame-generation data"
+        },
+        {
+          "rva": "0xc7a3e1",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (GPU memory -1 GiB on base PS5)"
+        },
+        {
+          "rva": "0xc7a627",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (GPU memory -1 GiB on base PS5)"
+        },
+        {
+          "rva": "0x148f3b7",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (GPU memory -1 GiB on base PS5)"
+        },
+        {
+          "rva": "0x64a230e",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (GPU memory -1 GiB on base PS5)"
+        },
+        {
+          "rva": "0x67a2cf2",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (GPU memory -1 GiB on base PS5)"
+        },
+        {
+          "rva": "0x8480de4",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (GPU memory -1 GiB on base PS5)"
+        },
+        {
+          "rva": "0x84811d7",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (GPU memory -1 GiB on base PS5)"
+        },
+        {
+          "rva": "0x85443a4",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (GPU memory -1 GiB on base PS5)"
+        },
+        {
+          "rva": "0x8b032ec",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (GPU memory -1 GiB on base PS5)"
+        },
+        {
+          "rva": "0x8b03968",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (GPU memory -1 GiB on base PS5)"
+        },
+        {
+          "rva": "0x41ec831",
+          "orig": "c5fa110567ec9b06",
+          "what": "frame-rate site (40 -> 120 mode)"
+        },
+        {
+          "rva": "0x3f73ef3",
+          "orig": "c5fa1105a575c306",
+          "what": "frame-rate site (40 -> 120 mode)"
+        },
+        {
+          "rva": "0xabab4a0",
+          "orig": "8988083d",
+          "what": "frame-rate site (40 -> 120 mode)"
+        },
+        {
+          "rva": "0x44a3300",
+          "orig": "89de4531f683ee01410f42f6",
+          "what": "frame-rate site (40 -> 120 mode)"
+        },
+        {
+          "rva": "0x851c8a8",
+          "orig": "89de4531f683ee01410f42f6",
+          "what": "frame-rate site (40 -> 120 mode)"
+        },
+        {
+          "rva": "0x8522321",
+          "orig": "4489f64531ff83ee01410f42f7",
+          "what": "frame-rate site (40 -> 120 mode)"
+        }
+      ],
+      "settings": [
+        {
+          "id": "mode",
+          "label": "Mode",
+          "type": "choice",
+          "values": [
+            30,
+            40
+          ],
+          "names": [
+            "30 -> 60 (60 Hz)",
+            "40 -> 120 (120 Hz)"
+          ],
+          "default": 30,
+          "apply": "launch",
+          "deliver": {
+            "service": "mode"
+          }
+        },
+        {
+          "id": "gen",
+          "label": "Generator",
+          "type": "choice",
+          "values": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "names": [
+            "LSFG",
+            "FSR3",
+            "Hybrid",
+            "MVFG"
+          ],
+          "default": 0,
+          "apply": "live",
+          "deliver": {
+            "service": "gen"
+          }
+        },
+        {
+          "id": "sharp",
+          "label": "Sharpening",
+          "type": "choice",
+          "values": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "names": [
+            "Off",
+            "Low",
+            "Medium",
+            "High"
+          ],
+          "default": 0,
+          "apply": "live",
+          "deliver": {
+            "service": "sharp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fps-60",
+      "feature": "timing.fps_cap",
+      "label": "60 FPS",
+      "author": "Criminal",
+      "description": "60 FPS",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x41ec831",
+          "orig": "c5fa110567ec9b06",
+          "new": "9090909090909090"
+        },
+        {
+          "rva": "0x3f73ef3",
+          "orig": "c5fa1105a575c306",
+          "new": "9090909090909090"
+        },
+        {
+          "rva": "0xabab4a0",
+          "orig": "8988083d",
+          "new": "3ec3ae39"
+        }
+      ]
+    },
+    {
+      "id": "fps-full",
+      "feature": "timing.fps_cap",
+      "label": "Full refresh (60 Hz: 60 cap, 120 Hz: uncapped)",
+      "author": "Criminal + flip-rate edit",
+      "description": "Full refresh (60 Hz: 60 cap, 120 Hz: uncapped)",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x41ec831",
+          "orig": "c5fa110567ec9b06",
+          "new": "9090909090909090"
+        },
+        {
+          "rva": "0x3f73ef3",
+          "orig": "c5fa1105a575c306",
+          "new": "9090909090909090"
+        },
+        {
+          "rva": "0xabab4a0",
+          "orig": "8988083d",
+          "new": "3ec3ae39"
+        },
+        {
+          "rva": "0x44a3300",
+          "orig": "89de4531f683ee01410f42f6",
+          "new": "be000000004531f690909090"
+        },
+        {
+          "rva": "0x851c8a8",
+          "orig": "89de4531f683ee01410f42f6",
+          "new": "be000000004531f690909090"
+        },
+        {
+          "rva": "0x8522321",
+          "orig": "4489f64531ff83ee01410f42f7",
+          "new": "be000000004531ff9090909090"
+        }
+      ]
+    },
+    {
+      "id": "fps-counter",
+      "feature": "ui.fps_counter",
+      "label": "Built-in FPS counter",
+      "author": "ps5-mvfg",
+      "description": "Built-in FPS counter",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x1751dec",
+          "orig": "74",
+          "new": "eb"
+        },
+        {
+          "rva": "0x52f0d8e",
+          "orig": "0f8507020000",
+          "new": "909090909090"
+        },
+        {
+          "rva": "0x524aa50",
+          "orig": "0f85a2000000",
+          "new": "909090909090"
+        },
+        {
+          "rva": "0x8f69480",
+          "orig": "000000000000000000000000000000000000000000000000000000000000000000000000",
+          "new": "56488d05c83c04028d710483fe05720383ee05488b0cc8482b0cf04889c8488b0cf25ec3"
+        },
+        {
+          "rva": "0x1751e92",
+          "orig": "488d05b7b28509c1e103488b0401488b0c11",
+          "new": "e8e975810790909090909090909090909090"
+        }
+      ]
+    },
+    {
+      "id": "no-motion-blur",
+      "feature": "postfx.no_motion_blur",
+      "label": "No motion blur",
+      "author": "leomars32012-cyber / LPZ Framegen",
+      "description": "Motion blur off (cleaner generated frames)",
+      "apply": "paused",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x4067792",
+          "orig": "8a8028050000",
+          "new": "30c090909090"
+        },
+        {
+          "rva": "0x64bbf36",
+          "orig": "8a8028050000",
+          "new": "30c090909090"
+        }
+      ]
+    },
+    {
+      "id": "fps-40",
+      "feature": "timing.fps_cap",
+      "label": "Locked 40 FPS (120 Hz)",
+      "author": "Criminal + flip-rate edit",
+      "description": "Locked 40 FPS (120 Hz)",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x41ec831",
+          "orig": "c5fa110567ec9b06",
+          "new": "9090909090909090"
+        },
+        {
+          "rva": "0x3f73ef3",
+          "orig": "c5fa1105a575c306",
+          "new": "9090909090909090"
+        },
+        {
+          "rva": "0xabab4a0",
+          "orig": "8988083d",
+          "new": "3ec3ae39"
+        },
+        {
+          "rva": "0x44a3300",
+          "orig": "89de4531f683ee01410f42f6",
+          "new": "be020000004531f690909090"
+        },
+        {
+          "rva": "0x851c8a8",
+          "orig": "89de4531f683ee01410f42f6",
+          "new": "be020000004531f690909090"
+        },
+        {
+          "rva": "0x8522321",
+          "orig": "4489f64531ff83ee01410f42f7",
+          "new": "be020000004531ff9090909090"
+        }
+      ]
+    },
+    {
+      "id": "skip-intro",
+      "feature": "boot.skip_intro",
+      "label": "Skip intro logos",
+      "author": "ZiZc3",
+      "description": "Skip intro logos",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x4477f43",
+          "orig": "cccccccccccccccccc",
+          "new": "c7470801000000eb0f"
+        },
+        {
+          "rva": "0x4477f50",
+          "orig": "e94be8ffffcccccccccccccccccccccc",
+          "new": "817f04a45f0e057502ebe8e940e8ffff"
+        }
+      ]
+    },
+    {
+      "id": "close-fix",
+      "feature": "system.close_fix",
+      "label": "Close-game fix (mount read-only)",
+      "author": "Eizovoid",
+      "description": "Close game fix",
+      "apply": "live",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x65743b2",
+          "orig": "20",
+          "new": "01"
+        }
+      ]
+    }
+  ]
+}

@@ -14,13 +14,14 @@
     {
       "id": "framegen",
       "feature": "framegen",
-      "label": "LSFG 40 → 80 with dynamic scale (gk)",
+      "label": "LSFG (gk, Amalgam engine)",
       "apply": "launch",
       "default": false,
-      "description": "gk's LSFG frame generation: the game is held at 40 FPS on a 120 Hz output and doubled to 80, with the render scale adjusted on the fly. Needs a private lossless.pack built from your own Lossless Scaling.",
+      "description": "gk's LSFG frame generation, run by Amalgam's tested engine: 40 -> 80 on a 120 Hz display (30 -> 60 on 60 Hz), with dynamic render scale. Needs your private /data/lpz/lossless.pack. Starts with the next game launch.",
       "service": {
-        "elf": "gk-lsfg.elf",
-        "source": "https://github.com/gangouskhan/gk-lzp-lsfg"
+        "elf": "amalgam-engine.elf",
+        "source": "https://github.com/amithm3/amalgam/releases/tag/v0.10.6",
+        "note": "Amalgam v0.10.6's frame-generation engine (gk-lzp-lsfg based), driven through /data/lpz/gk.txt with only frame generation on"
       },
       "claims": [
         {
@@ -200,6 +201,24 @@
         }
       ],
       "settings": [
+        {
+          "id": "target",
+          "label": "Target",
+          "type": "choice",
+          "values": [
+            30,
+            40
+          ],
+          "names": [
+            "30 -> 60",
+            "40 -> 80"
+          ],
+          "default": 40,
+          "apply": "live",
+          "deliver": {
+            "service": "fps_target"
+          }
+        },
         {
           "id": "drs_min",
           "label": "Lowest render scale",

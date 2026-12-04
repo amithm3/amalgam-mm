@@ -54,6 +54,7 @@ struct amm_setting {
 struct amm_fix {
   struct amm_plugin *plugin;
   char *id, *feature, *label, *desc;
+  char *author;             /* who made this fix, when not the plugin's author (ports credit each entry) */
   enum amm_apply apply;
   int def;                  /* this provider is the default choice for its feature */
   int npatches, nmems, nsettings, nrequires, nexcludes, nclaims;

@@ -59,6 +59,11 @@ h2:first-child{margin-top:4px}
 .seg button:hover{color:var(--text)}
 .seg button.on{background:var(--surface2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line2)}
 .seg button.on.pick{background:var(--grad);color:#0a0c11;box-shadow:none}
+.frow>.seg{max-width:55%;justify-content:flex-end}
+.pick{appearance:none;-webkit-appearance:none;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238b93a7' stroke-width='1.6' fill='none'/%3E%3C/svg%3E") no-repeat right 12px center;
+  border:1px solid var(--line2);border-radius:10px;padding:8px 34px 8px 12px;color:var(--text);font-weight:600;font-size:13.5px;max-width:min(340px,55%);flex:none;cursor:pointer}
+.pick.on{border-color:rgba(45,212,191,.5);box-shadow:0 0 0 1px rgba(45,212,191,.15) inset}
+.pick:focus-visible{outline:2px solid var(--a1);outline-offset:2px}
 .settings{display:grid;gap:12px;margin-top:14px;padding-top:14px;border-top:1px dashed var(--line2)}
 .srow{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
 .slabel{font-size:14px}
@@ -189,7 +194,7 @@ setInterval(async () => {
   if (document.hidden || busyUI()) return;
   quiet = true; try { await call("/api/state"); } finally { quiet = false; }
 }, 3000);
-function busyUI() { const a = document.activeElement; return a && (a.type === "range" || a.id === "srcurl" || confirmUninstall); }
+function busyUI() { const a = document.activeElement; return a && (a.type === "range" || a.tagName === "SELECT" || a.id === "srcurl" || confirmUninstall); }
 function activity() {
   if (!EVENTS.length) return "";
   const rows = EVENTS.slice(-6).reverse().map(e => {
@@ -247,9 +252,18 @@ function featureCard(f) {
   let picker;
   if (f.providers.length === 1)
     picker = `<label class="sw" title="${active ? "On" : "Off"}"><input type="checkbox" ${active ? "checked" : ""} data-feature="${esc(f.id)}" data-ref="${esc(shown.ref)}"><span></span></label>`;
-  else
-    picker = `<div class="seg"><button class="${!active ? "on" : ""}" data-feature="${esc(f.id)}" data-pick="off">Off</button>${f.providers.map(p =>
-      `<button class="${p.ref === f.active ? "on pick" : ""}" data-feature="${esc(f.id)}" data-pick="${esc(p.ref)}" title="${esc(p.label)} by ${esc(p.by)}">${esc(shortName(p, f))}</button>`).join("")}</div>`;
+  else {
+    const names = f.providers.map(p => shortName(p, f));
+    if (f.providers.length <= 3 && names.join("").length <= 36)   /* a few short choices: buttons */
+      picker = `<div class="seg"><button class="${!active ? "on" : ""}" data-feature="${esc(f.id)}" data-pick="off">Off</button>${f.providers.map((p, i) =>
+        `<button class="${p.ref === f.active ? "on pick" : ""}" data-feature="${esc(f.id)}" data-pick="${esc(p.ref)}" title="${esc(p.label)} by ${esc(p.by)}">${esc(names[i])}</button>`).join("")}</div>`;
+    else {   /* many or long choices: a dropdown, "Plugin · version" */
+      const opt = p => { const plug = S.plugins.find(x => x.id === p.plugin), base = plug ? plug.short || plug.name : p.plugin;
+                         return p.label.startsWith(f.label) || p.label === base ? base : `${base} · ${p.label}`; };
+      picker = `<select class="pick ${active ? "on" : ""}" data-select="${esc(f.id)}" aria-label="${esc(f.label)}"><option value="off">Off</option>${f.providers.map(p =>
+        `<option value="${esc(p.ref)}" ${p.ref === f.active ? "selected" : ""}>${esc(opt(p))}</option>`).join("")}</select>`;
+    }
+  }
   const desc = active ? `${esc(active.description || active.label)}<span class="by">${active.label !== f.label ? esc(active.label) + " · " : ""}by ${esc(active.by)} · ${esc(plugName(active.plugin))}</span>`
                       : f.providers.length > 1 ? `${f.providers.length} versions available: ${f.providers.map(p => esc(shortName(p, f))).join(", ")}`
                       : `${esc(shown.description || shown.label)}<span class="by">by ${esc(shown.by)} · ${esc(plugName(shown.plugin))}</span>`;
@@ -369,7 +383,8 @@ document.addEventListener("click", async e => {
 });
 document.addEventListener("change", async e => {
   const t = e.target;
-  if (t.dataset.feature) await call("/api/select", {feature: t.dataset.feature, ref: t.checked ? t.dataset.ref : "off"});
+  if (t.dataset.select) await call("/api/select", {feature: t.dataset.select, ref: t.value});
+  else if (t.dataset.feature) await call("/api/select", {feature: t.dataset.feature, ref: t.checked ? t.dataset.ref : "off"});
   else if (t.dataset.plugin) await call("/api/plugin", {id: t.dataset.plugin, enabled: t.checked});
   else if (t.dataset.value && t.type === "checkbox") await call("/api/value", {ref: t.dataset.value, value: t.checked ? 1 : 0});
   else if (t.dataset.range) await call("/api/value", {ref: t.dataset.range, value: Number(t.value)});
