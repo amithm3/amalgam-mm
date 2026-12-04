@@ -197,6 +197,22 @@ int amm_layout(struct amm_ctx *c, char *err) {
         if (S->slot && target(F, S->slot, strlen(S->slot), &t)) rc = E("%s/%s: setting %s delivers to unknown slot %s", F->plugin->id, F->id, S->id, S->slot);
       }
     }
+  /* 4. inactive fixes whose bytes don't depend on placed memory: resolve them too, so a running game's state can be
+   *    read for every fix (a live "off" must recognise the "on" bytes it is turning off) */
+  for (int i = 0; i < c->nplugins && !rc; i++)
+    for (int k = 0; k < c->plugins[i].nfixes && !rc; k++) {
+      struct amm_fix *F = &c->plugins[i].fixes[k];
+      if (F->active || F->nmems) continue;
+      for (int x = 0; x < F->npatches && !rc; x++) {
+        struct amm_patch *P = &F->patches[x];
+        free(P->bytes); P->bytes = malloc(P->len + 16);
+        if (!P->bytes) { rc = E("out of memory"); break; }
+        char what[96]; snprintf(what, sizeof what, "patch at 0x%llx", (unsigned long long)P->rva);
+        int n = resolve(F, P->tmpl, P->rva, P->bytes, P->len + 16, err, what);
+        if (n < 0) rc = -1;
+        else if ((size_t)n != P->len) rc = E("%s/%s: %s: new is %d bytes, orig is %zu", F->plugin->id, F->id, what, n, P->len);
+      }
+    }
   free(cl.v);
   return rc;
 }

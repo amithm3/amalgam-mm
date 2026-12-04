@@ -3,3 +3,4 @@ bin/
 host/ui_html.h
 .serve/
 settings.json
+host/ps5/bundle.h

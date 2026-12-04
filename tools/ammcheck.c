@@ -74,7 +74,7 @@ static void schema(struct amm_ctx *c) {
 
 int main(int argc, char **argv) {
   const char *reg = "registry", *plugins = "plugins", *settings = NULL, *build = NULL, *image = NULL;
-  int do_apply = 0, do_schema = 0;
+  int do_apply = 0, do_schema = 0; const char *state_of = NULL;
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "-r") && i + 1 < argc) reg = argv[++i];
     else if (!strcmp(argv[i], "-p") && i + 1 < argc) plugins = argv[++i];
@@ -83,6 +83,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "-i") && i + 1 < argc) image = argv[++i];
     else if (!strcmp(argv[i], "--apply")) do_apply = 1;
     else if (!strcmp(argv[i], "--schema")) do_schema = 1;
+    else if (!strcmp(argv[i], "--state-of") && i + 1 < argc) state_of = argv[++i];
     else { fprintf(stderr, "usage: ammcheck [-r registry] [-p plugins] [-s settings.json] [-b build | -i image] [--apply] [--schema]\n"); return 2; }
   }
   struct amm_ctx c = {0}; char err[AMM_ERR] = "";
@@ -98,6 +99,18 @@ int main(int argc, char **argv) {
   if (amm_resolve(&c, settings, err) || amm_layout(&c, err)) goto out;
 
   if (do_schema) { schema(&c); rc = 0; goto out; }
+  if (state_of) {   /* write the fix's "on" bytes into the overlay, then ask its state: what the host's live "off" relies on */
+    for (int i = 0; i < c.nplugins; i++) for (int k = 0; k < c.plugins[i].nfixes; k++) {
+      struct amm_fix *F = &c.plugins[i].fixes[k]; char ref[160];
+      snprintf(ref, sizeof ref, "%s/%s", F->plugin->id, F->id);
+      if (strcmp(ref, state_of)) continue;
+      if (!image) { snprintf(err, sizeof err, "--state-of needs -i image"); goto out; }
+      for (int x = 0; x < F->npatches; x++) if (!F->patches[x].bytes || img_write(&im, F->patches[x].rva, F->patches[x].bytes, F->patches[x].len)) { snprintf(err, sizeof err, "%s: bytes not resolved", ref); goto out; }
+      printf("%s: %s\n", ref, amm_fix_state(F, &io) == 1 ? "applied" : "NOT recognised");
+      rc = 0; goto out;
+    }
+    snprintf(err, sizeof err, "%s: no such fix", state_of); goto out;
+  }
 
   printf("build %s (%s)%s\n", c.build->id, c.build->title ? c.build->title : "", image ? ", detected from the image" : "");
   printf("%d plugins:\n", c.nplugins);

@@ -154,3 +154,41 @@ int amm_revert(struct amm_ctx *c, const struct amm_mem_io *io, char *err) {
   forget(&j);
   return 0;
 }
+
+/* One fix on its own (live toggles): the same checks and rollback as amm_apply, for this fix only. */
+int amm_fix_apply(const struct amm_fix *F, const struct amm_mem_io *io, char *err) {
+  int st = amm_fix_state(F, io);
+  if (st == 1) return 0;
+  if (st < 0) return E("%s/%s (%s): the game code is neither stock nor this fix; left as is", F->plugin->id, F->id, F->label);
+  for (int x = 0; x < F->nmems; x++) {
+    const struct amm_mem *M = &F->mems[x]; uint8_t *buf = malloc(M->size);
+    int ok = buf && !io->read(io->user, M->at, buf, M->size) && (all_free(buf, M->size) || !memcmp(buf, M->bytes, M->size));
+    free(buf);
+    if (!ok) return E("%s/%s (%s): memory at 0x%llx is in use by something else; left as is", F->plugin->id, F->id, F->label, (unsigned long long)M->at);
+  }
+  struct journal j = {0};
+  for (int x = 0; x < F->nmems; x++)
+    if (put(io, &j, F->mems[x].at, F->mems[x].bytes, F->mems[x].size)) { rollback(io, &j); forget(&j); return E("%s/%s: write failed; rolled back", F->plugin->id, F->id); }
+  if (write_slots(F, io, &j, err)) { rollback(io, &j); forget(&j); return -1; }
+  for (int x = 0; x < F->npatches; x++)
+    if (put(io, &j, F->patches[x].rva, F->patches[x].bytes, F->patches[x].len)) { rollback(io, &j); forget(&j); return E("%s/%s: write failed at 0x%llx; rolled back", F->plugin->id, F->id, (unsigned long long)F->patches[x].rva); }
+  forget(&j);
+  return 0;
+}
+
+int amm_fix_revert(const struct amm_fix *F, const struct amm_mem_io *io, char *err) {
+  int st = amm_fix_state(F, io);
+  if (st == 0) return 0;
+  if (st < 0) return E("%s/%s (%s): the game code is neither stock nor this fix; left as is", F->plugin->id, F->id, F->label);
+  struct journal j = {0};
+  for (int x = 0; x < F->npatches; x++)
+    if (put(io, &j, F->patches[x].rva, F->patches[x].orig, F->patches[x].len)) { rollback(io, &j); forget(&j); return E("%s/%s: revert failed; rolled back", F->plugin->id, F->id); }
+  for (int x = 0; x < F->nmems; x++) {
+    uint8_t *z = calloc(1, F->mems[x].size);
+    int bad = !z || put(io, &j, F->mems[x].at, z, F->mems[x].size);
+    free(z);
+    if (bad) { rollback(io, &j); forget(&j); return E("%s/%s: clearing memory failed; rolled back", F->plugin->id, F->id); }
+  }
+  forget(&j);
+  return 0;
+}

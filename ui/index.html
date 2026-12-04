@@ -161,7 +161,7 @@ async function call(path, body, raw) {
     j = await r.json();
   } catch (e) { toast("No answer from the manager", true); return false; }
   if (!r.ok) { toast(j.error || ("Error " + r.status), true); return false; }
-  S = j.state; SOURCES = j.sources || []; window._lastError = j.error || "";
+  S = j.state; SOURCES = j.sources || []; window._lastError = j.error || ""; window._game = j.game || "";
   if (j.message) toast(j.message);
   render(); return true;
 }
@@ -179,7 +179,7 @@ function render() {
   const err = (window._lastError || "");
   const st = $("#status"), ban = $("#banner");
   if (err) { st.innerHTML = `<span class="dot warn"></span>Needs attention`; ban.style.display = "block"; ban.innerHTML = `<b>Can't apply this setup:</b> ${esc(err)}`; }
-  else { st.innerHTML = `<span class="dot"></span>Ready`; ban.style.display = "none"; }
+  else { st.innerHTML = `<span class="dot"></span>${esc(window._game || "Ready")}`; ban.style.display = "none"; }
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === TAB));
   $("#main").innerHTML = TAB === "features" ? features() : TAB === "plugins" ? plugins() : store();
   if (TAB === "store") loadCatalogs();

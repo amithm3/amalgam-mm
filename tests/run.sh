@@ -40,6 +40,7 @@ if [ -n "${AMM_IMAGE:-}" ]; then
   expect "image: every VI-Patch fix applies" 0 "revert: every active fix back to stock" -- -i "$AMM_IMAGE" --apply -s tests/select-all-vi.json
   expect "image: gk's frame-gen claims are stock and its fixes apply" 0 "revert: every active fix back to stock" -- -i "$AMM_IMAGE" --apply -s tests/select-gk-all.json
   expect "image: LPZ's frame-gen claims are stock and its fixes apply" 0 "revert: every active fix back to stock" -- -i "$AMM_IMAGE" --apply -s tests/select-lpz-all.json
+  expect "image: an inactive fix's on-bytes are recognised (live off)" 0 "vi-patch/no-vignette: applied" -- -i "$AMM_IMAGE" -s tests/select-live-off.json --state-of vi-patch/no-vignette
   both badorig
   expect "image: wrong stock bytes are refused before writing" 1 "neither stock nor this fix" -- -p "$T/badorig" -i "$AMM_IMAGE" --apply
 else

@@ -8,6 +8,7 @@ struct amm_server {
   struct amm_ctx ctx;
   char error[AMM_ERR];      /* why the current setup can't be applied, or "" */
   int loaded;               /* ctx holds a full load (registry + plugins) */
+  char game[160];           /* the host's word on the game ("GTA VI running: 9 fixes applied"), shown by the UI */
   int (*on_change)(struct amm_server *s, char *err);   /* host hook: apply a changed selection to a running game */
 };
 

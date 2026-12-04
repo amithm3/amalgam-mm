@@ -98,8 +98,11 @@ static char *state_reply(struct amm_server *s, const char *message) {
   char *e = json_dump(err), *m = json_dump(msg);
   size_t n = strlen(state) + strlen(sources) + strlen(e) + strlen(m) + 64;
   char *out = malloc(n);
-  if (out) snprintf(out, n, "{\"state\":%s,\"sources\":%s,\"error\":%s,\"message\":%s}", state, sources, e, m);
-  free(state); free(sources); free(e); free(m); json_free(err); json_free(msg); json_free(cfg);
+  struct json *gm = json_new_str(s->game); char *g = json_dump(gm);
+  n += strlen(g) + 16;
+  out = realloc(out, n);
+  if (out) snprintf(out, n, "{\"state\":%s,\"sources\":%s,\"error\":%s,\"message\":%s,\"game\":%s}", state, sources, e, m, g);
+  free(state); free(sources); free(e); free(m); free(g); json_free(err); json_free(msg); json_free(gm); json_free(cfg);
   return out;
 }
 

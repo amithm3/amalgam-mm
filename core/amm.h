@@ -116,6 +116,9 @@ int amm_layout(struct amm_ctx *c, char *err);
 int amm_apply(struct amm_ctx *c, const struct amm_mem_io *io, char *err);
 /* Puts every active fix back to stock (patches to orig, memory cleared). */
 int amm_revert(struct amm_ctx *c, const struct amm_mem_io *io, char *err);
+/* one fix on its own (live toggles), with the same checks and rollback */
+int amm_fix_apply(const struct amm_fix *f, const struct amm_mem_io *io, char *err);
+int amm_fix_revert(const struct amm_fix *f, const struct amm_mem_io *io, char *err);
 /* state of one fix in memory: 1 applied, 0 stock, -1 neither (something else changed it) */
 int amm_fix_state(const struct amm_fix *f, const struct amm_mem_io *io);
 
