@@ -40,7 +40,7 @@
       "license": "GPL-3.0-or-later",
       "description": "MihawkGen frame generation 30 → 60 on 60 Hz displays, plus LPZ's close, weather, motion blur, vignette and graphics fixes.",
       "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/lpz-framegen/manifest.json",
-      "sha256": "ad60501f82d3d52f30a64ac1670716e69b02c46e9c959bfbf9d516b08450e52f"
+      "sha256": "d18b9507531e52b36f9e34aaec1851b5db589b6b4ca65f81f89a1d17c0692d30"
     },
     {
       "id": "gk-lsfg",
@@ -50,7 +50,7 @@
       "license": "GPL-3.0",
       "description": "LSFG frame generation 40 → 80 with dynamic render scale on 120 Hz, plus gk's close, weather, motion blur and graphics fixes.",
       "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/gk-lsfg/manifest.json",
-      "sha256": "f66598844a9af846e971d9b74883c87a61b62e14e8f68d2cd83e037cc1cbce79"
+      "sha256": "084286c1cc7769860b6549154daa089295cc7068f6364ad1b14ef328893b34da"
     }
   ]
 }

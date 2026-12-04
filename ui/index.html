@@ -107,6 +107,16 @@ input[type=range]{width:220px;accent-color:var(--a2)}
 .drop:hover,.drop.over{border-color:var(--a1);color:var(--text)}
 .empty{color:var(--muted);text-align:center;padding:28px;border:1px dashed var(--line);border-radius:var(--r)}
 
+/* activity */
+.activity{margin:0 0 6px}
+.ev{display:flex;gap:10px;align-items:baseline;font-size:13.5px;padding:5px 0;border-bottom:1px dashed var(--line)}
+.ev:last-child{border-bottom:0}
+.ev time{color:var(--dim);font-variant-numeric:tabular-nums;font-size:12px;min-width:38px}
+.ev i{width:8px;height:8px;border-radius:50%;flex:none;transform:translateY(-1px);background:var(--ok)}
+.ev.later i{background:#a78bfa}
+.ev.error i{background:var(--bad)}
+.ev.error span{color:#fecaca}
+
 /* toast */
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;transition:.2s;max-width:min(680px,92vw);
   background:var(--surface2);border:1px solid var(--line2);padding:12px 16px;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.5);font-size:14px;z-index:10}
@@ -143,6 +153,7 @@ input[type=range]{width:220px;accent-color:var(--a2)}
 
 <script>
 "use strict";
+let EVENTS = [], LAST_SEQ = -1;
 let S = null, SOURCES = [], TAB = ["features", "plugins", "store"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "features", CATALOG = {}, confirmUninstall = null;
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -162,8 +173,30 @@ async function call(path, body, raw) {
   } catch (e) { toast("No answer from the manager", true); return false; }
   if (!r.ok) { toast(j.error || ("Error " + r.status), true); return false; }
   S = j.state; SOURCES = j.sources || []; window._lastError = j.error || ""; window._game = j.game || "";
-  if (j.message) toast(j.message);
+  EVENTS = j.events || [];
+  const top = EVENTS.length ? EVENTS[EVENTS.length - 1].seq : 0;
+  if (LAST_SEQ >= 0) {   /* a new failure (from the game's Mods tab, or a live write) gets a toast */
+    const bad = EVENTS.filter(e => e.seq > LAST_SEQ && e.level === "error");
+    if (bad.length) toast(bad[bad.length - 1].text, true);
+  }
+  LAST_SEQ = top;
+  if (j.message && !quiet) toast(j.message);
   render(); return true;
+}
+let quiet = false;
+/* changes made in the game's Mods tab show up here: refresh every 3 s, unless a control is being used */
+setInterval(async () => {
+  if (document.hidden || busyUI()) return;
+  quiet = true; try { await call("/api/state"); } finally { quiet = false; }
+}, 3000);
+function busyUI() { const a = document.activeElement; return a && (a.type === "range" || a.id === "srcurl" || confirmUninstall); }
+function activity() {
+  if (!EVENTS.length) return "";
+  const rows = EVENTS.slice(-6).reverse().map(e => {
+    const d = new Date(e.t * 1000), hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    return `<div class="ev ${e.level}"><time>${hm}</time><i></i><span>${esc(e.text)}</span></div>`;
+  }).join("");
+  return `<h2>Activity</h2><div class="card activity">${rows}</div>`;
 }
 
 /* colour for a plugin's avatar, stable per id */
@@ -232,7 +265,7 @@ function features() {
   if (!fs.length) return `<div class="empty">No fixes installed yet. Add plugins from the <a href="#" data-goto="store">Store</a>.</div>`;
   const cats = [...new Set(fs.map(f => f.category))].sort((a, b) => (CAT_ORDER.indexOf(a) + 1 || 99) - (CAT_ORDER.indexOf(b) + 1 || 99));
   const on = fs.filter(f => f.active).length;
-  return `<p class="lead">${on} of ${fs.length} features on. Where several mods fix the same thing, pick whose version you want.</p>` +
+  return `<p class="lead">${on} of ${fs.length} features on. Where several mods fix the same thing, pick whose version you want.</p>` + activity() +
     cats.map(c => `<h2>${esc(c)}</h2><div class="list">${fs.filter(f => f.category === c).map(featureCard).join("")}</div>`).join("");
 }
 

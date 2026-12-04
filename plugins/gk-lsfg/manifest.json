@@ -327,7 +327,7 @@
       "feature": "postfx.no_motion_blur",
       "label": "No motion blur",
       "description": "Motion blur off (it smears generated frames).",
-      "apply": "launch",
+      "apply": "paused",
       "default": false,
       "patches": [
         {

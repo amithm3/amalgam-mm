@@ -44,9 +44,30 @@ int sceKernelSetProcessName(const char *name);
 static struct amm_server g_srv;
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pid_t g_pid;          /* the running game the host patched, 0 when none */
-/* changes are summed and notified once, after 1.5 s without new ones (a slider moved step by step is one message) */
-static int g_n_now, g_n_later, g_n_failed;
+/* Changes are collected per feature and notified once, 4 s after the last one (a slider moved step by step, or
+ * several rows changed in a row, make one message). The latest result per feature wins. */
+enum { R_NOW = 1, R_LATER = 2, R_FAILED = 3 };
+struct pend_item { char label[64], choice[64], reason[120]; int result; };
+static struct pend_item g_pend[24];
+static int g_npend;
 static struct timespec g_n_last;
+static void pend(const char *label, const char *choice, int result, const char *reason) {
+  int i = 0;
+  for (; i < g_npend && strcmp(g_pend[i].label, label); i++);
+  if (i == g_npend) { if (g_npend == 24) return; g_npend++; }
+  snprintf(g_pend[i].label, sizeof g_pend[i].label, "%s", label);
+  snprintf(g_pend[i].choice, sizeof g_pend[i].choice, "%s", choice);
+  snprintf(g_pend[i].reason, sizeof g_pend[i].reason, "%s", reason ? reason : "");
+  g_pend[i].result = result;
+  clock_gettime(CLOCK_MONOTONIC, &g_n_last);
+}
+/* a short, plain reason from the core's message */
+static const char *reason_of(const char *e) {
+  if (strstr(e, "neither stock")) return "the game code was changed by something else";
+  if (strstr(e, "in use")) return "the memory it needs is in use";
+  if (strstr(e, "rolled back")) return "writing to the game failed (rolled back)";
+  return "it could not be applied";
+}
 static FILE *g_log;
 
 static void logf_(const char *fmt, ...) {
@@ -140,6 +161,48 @@ static void seed(void) {
 
 /* ---------- live changes from the UI ---------- */
 
+/* What the host wrote for each fix, so it can switch the fix off later even when the layout has moved on (a fix
+ * whose memory the manager places is only laid out while it is active). Deep copies: the contexts get reloaded. */
+struct snap { char ref[160]; struct amm_plugin plugin; struct amm_fix fix; };
+static struct snap g_snaps[64];
+static int g_nsnaps;
+static void snap_free(struct snap *sn) {
+  for (int x = 0; x < sn->fix.npatches; x++) { free(sn->fix.patches[x].orig); free(sn->fix.patches[x].bytes); }
+  for (int x = 0; x < sn->fix.nmems; x++) free(sn->fix.mems[x].bytes);
+  free(sn->fix.patches); free(sn->fix.mems); free(sn->fix.label); free(sn->plugin.id);
+  memset(sn, 0, sizeof *sn);
+}
+static struct snap *snap_find(const char *ref) {
+  for (int i = 0; i < g_nsnaps; i++) if (!strcmp(g_snaps[i].ref, ref)) return &g_snaps[i];
+  return NULL;
+}
+static void snap_take(const struct amm_fix *F) {   /* only fixes with placed memory need it */
+  int placed = 0;
+  for (int m = 0; m < F->nmems; m++) if (!F->mems[m].pinned) placed = 1;
+  if (!placed) return;
+  char ref[160]; snprintf(ref, sizeof ref, "%s/%s", F->plugin->id, F->id);
+  struct snap *sn = snap_find(ref);
+  if (sn) snap_free(sn); else if (g_nsnaps < 64) sn = &g_snaps[g_nsnaps++]; else return;
+  snprintf(sn->ref, sizeof sn->ref, "%s", ref);
+  sn->plugin.id = strdup(F->plugin->id);
+  sn->fix = *F; sn->fix.plugin = &sn->plugin; sn->fix.label = strdup(F->label);
+  sn->fix.patches = calloc((size_t)F->npatches + 1, sizeof *F->patches);
+  for (int x = 0; x < F->npatches; x++) {
+    struct amm_patch *d = &sn->fix.patches[x]; const struct amm_patch *s = &F->patches[x];
+    d->rva = s->rva; d->len = s->len; d->tmpl = NULL;
+    d->orig = malloc(s->len); memcpy(d->orig, s->orig, s->len);
+    d->bytes = malloc(s->len); memcpy(d->bytes, s->bytes, s->len);
+  }
+  sn->fix.mems = calloc((size_t)F->nmems + 1, sizeof *F->mems);
+  for (int x = 0; x < F->nmems; x++) {
+    struct amm_mem *d = &sn->fix.mems[x]; const struct amm_mem *s = &F->mems[x];
+    *d = *s; d->name = NULL; d->init = NULL;
+    d->bytes = malloc(s->size); memcpy(d->bytes, s->bytes, s->size);
+  }
+  sn->fix.settings = NULL; sn->fix.nsettings = 0; sn->fix.claims = NULL; sn->fix.nclaims = 0;
+  sn->fix.requires = sn->fix.excludes = NULL; sn->fix.nrequires = sn->fix.nexcludes = 0;
+}
+
 /* the last known choice of each fix, so "at the next game start" counts only what just changed */
 static struct { char ref[160]; int active; } g_seen[256];
 static int g_nseen;
@@ -158,10 +221,11 @@ static int on_change(struct amm_server *s, char *err) {
   /* one entry per feature touched by this change: a version switch (old off, new on) counts once; a feature is
    * "next launch" if any part of it waits for the next start, "failed" if any live write failed */
   enum { NOW = 1, LATER = 2, FAILED = 3 };
-  struct { const char *feature; int status; } touched[64]; int nt = 0;
+  struct { const char *feature; int status; char reason[120]; } touched[64]; int nt = 0;
 #define TOUCH(f, st) do { int _k = 0; for (; _k < nt && strcmp(touched[_k].feature, (f)); _k++); \
-    if (_k == nt && nt < 64) { touched[nt].feature = (f); touched[nt].status = 0; nt++; } \
+    if (_k == nt && nt < 64) { touched[nt].feature = (f); touched[nt].status = 0; touched[nt].reason[0] = 0; nt++; } \
     if (_k < 64 && touched[_k].status < (st)) touched[_k].status = (st); } while (0)
+#define SET_REASON(f, r) do { for (int _k = 0; _k < nt; _k++) if (!strcmp(touched[_k].feature, (f))) snprintf(touched[_k].reason, sizeof touched[_k].reason, "%s", (r)); } while (0)
   pthread_mutex_lock(&g_lock);
   pid_t pid = g_pid;
   struct amm_mem_io io = {&pid, io_read, io_write};
@@ -177,43 +241,79 @@ static int on_change(struct amm_server *s, char *err) {
       int ch = changed_now[i][k];
       if (F->active != pass) continue;   /* pass 0: fixes that should be off; pass 1: fixes that should be on */
       if (pid <= 0 || F->service_elf) { if (ch && pid > 0) TOUCH(F->feature, LATER); continue; }
+      char ref[160]; snprintf(ref, sizeof ref, "%s/%s", F->plugin->id, F->id);
+      struct snap *sn = snap_find(ref);
+      if (!F->active && sn && amm_fix_state(&sn->fix, &io) == 1) F = &sn->fix;   /* off: undo exactly what was written */
+      const int want = s->ctx.plugins[i].fixes[k].active;
       int st = amm_fix_state(F, &io);
-      if (st < 0 || st == F->active) continue;   /* already right, or not ours to touch */
+      if (st == want) { if (want) snap_take(F); continue; }   /* already right (and remembered, for a later "off") */
+      if (st < 0) {   /* not stock and not ours as laid out now: never touched, but said */
+        if (ch) { TOUCH(s->ctx.plugins[i].fixes[k].feature, FAILED); SET_REASON(s->ctx.plugins[i].fixes[k].feature, "the game code was changed by something else");
+                  logf_("live: %s: the game code is neither stock nor this fix as laid out now; left as is", ref); }
+        continue;
+      }
       if (F->apply == AMM_LAUNCH) { if (ch) TOUCH(F->feature, LATER); continue; }
       char e[AMM_ERR] = "";
       int paused = F->apply == AMM_PAUSED && !kill(pid, SIGSTOP);
       if (paused) usleep(2000);
-      int rc = F->active ? amm_fix_apply(F, &io, e) : amm_fix_revert(F, &io, e);
+      int rc = want ? amm_fix_apply(F, &io, e) : amm_fix_revert(F, &io, e);
       if (paused) kill(pid, SIGCONT);
-      if (rc) { TOUCH(F->feature, FAILED); logf_("live: %s", e); }
-      else { TOUCH(F->feature, NOW); logf_("live: %s/%s %s", F->plugin->id, F->id, F->active ? "on" : "off"); }
+      if (rc) { TOUCH(s->ctx.plugins[i].fixes[k].feature, FAILED); SET_REASON(s->ctx.plugins[i].fixes[k].feature, reason_of(e)); logf_("live: %s", e); }
+      else {
+        TOUCH(s->ctx.plugins[i].fixes[k].feature, NOW); logf_("live: %s %s", ref, want ? "on" : "off");
+        if (want) snap_take(F); else if (sn) snap_free(sn);
+      }
     }
 #undef TOUCH
-  for (int t = 0; t < nt; t++) {
-    if (touched[t].status == NOW) g_n_now++; else if (touched[t].status == LATER) g_n_later++; else if (touched[t].status == FAILED) g_n_failed++;
+#undef SET_REASON
+  for (int t = 0; t < nt; t++) {   /* name each feature and its new choice */
+    const char *label = touched[t].feature, *choice = "Off";
+    for (int f = 0; f < s->ctx.nfeatures; f++) if (!strcmp(s->ctx.features[f], touched[t].feature)) label = s->ctx.feature_labels[f];
+    for (int i = 0; i < s->ctx.nplugins; i++) for (int k = 0; k < s->ctx.plugins[i].nfixes; k++) {
+      const struct amm_fix *F = &s->ctx.plugins[i].fixes[k];
+      if (F->active && !strcmp(F->feature, touched[t].feature)) choice = F->plugin->short_name;
+    }
+    int r = touched[t].status == NOW ? R_NOW : touched[t].status == LATER ? R_LATER : R_FAILED;
+    pend(label, choice, r, r == R_FAILED ? touched[t].reason : NULL);
+    char ev[240];
+    if (r == R_NOW) snprintf(ev, sizeof ev, "%s: %s, applied", label, choice);
+    else if (r == R_LATER) snprintf(ev, sizeof ev, "%s: %s, applies at the next game start", label, choice);
+    else snprintf(ev, sizeof ev, "%s: could not switch to %s: %s", label, choice, touched[t].reason);
+    amm_server_event(s, r == R_NOW ? AMM_EV_INFO : r == R_LATER ? AMM_EV_LATER : AMM_EV_ERROR, ev);
   }
-  if (nt) clock_gettime(CLOCK_MONOTONIC, &g_n_last);
   pthread_mutex_unlock(&g_lock);
   return 0;   /* a live write that fails never undoes the saved choice: it applies at the next launch */
 }
 
 /* from the watcher loop: one notification for the changes of the last moments */
 static void notify_pending(void) {
+  char m[400] = ""; size_t o = 0;
   pthread_mutex_lock(&g_lock);
   struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
   long ms = (now.tv_sec - g_n_last.tv_sec) * 1000L + (now.tv_nsec - g_n_last.tv_nsec) / 1000000L;
-  if ((g_n_now || g_n_later || g_n_failed) && ms >= 1500) {
-    char m[200]; size_t o = 0;
-    if (g_n_now) o += (size_t)snprintf(m + o, sizeof m - o, "%d change%s applied", g_n_now, g_n_now == 1 ? "" : "s");
-    if (g_n_later) o += (size_t)snprintf(m + o, sizeof m - o, "%s%d at the next game start", o ? ", " : "", g_n_later);
-    if (g_n_failed) o += (size_t)snprintf(m + o, sizeof m - o, "%s%d could not be applied (see host.log)", o ? ", " : "", g_n_failed);
-    char full[240]; snprintf(full, sizeof full, "Amalgam MM: %s", m);
-    g_n_now = g_n_later = g_n_failed = 0;
-    pthread_mutex_unlock(&g_lock);
-    notify(full);
-    return;
+  if (!g_npend || ms < 4000) { pthread_mutex_unlock(&g_lock); return; }   /* moving between rows in the game's menu takes a few seconds */
+  int nfail = 0;
+  for (int i = 0; i < g_npend; i++) if (g_pend[i].result == R_FAILED) nfail++;
+  if (g_npend == 1) {
+    const struct pend_item *p = &g_pend[0];
+    if (p->result == R_FAILED) snprintf(m, sizeof m, "Couldn't switch %s: %s", p->label, p->reason);
+    else snprintf(m, sizeof m, "%s %s %s%s", p->label, strcmp(p->choice, "Off") ? "->" : "", strcmp(p->choice, "Off") ? p->choice : "off",
+                  p->result == R_LATER ? " (at the next game start)" : "");
+  } else {
+    o += (size_t)snprintf(m + o, sizeof m - o, "%d changes: ", g_npend);
+    int shown = 0;
+    for (int i = 0; i < g_npend && shown < 4; i++, shown++) {
+      const struct pend_item *p = &g_pend[i];
+      o += (size_t)snprintf(m + o, o < sizeof m ? sizeof m - o : 0, "%s%s%s", shown ? ", " : "", p->label,
+                            p->result == R_LATER ? " (next start)" : p->result == R_FAILED ? " (failed)" : "");
+    }
+    if (g_npend > shown && o < sizeof m) o += (size_t)snprintf(m + o, sizeof m - o, " and %d more", g_npend - shown);
+    if (nfail && o < sizeof m) snprintf(m + o, sizeof m - o, ". %d could not be applied: see the manager", nfail);
   }
+  g_npend = 0;
   pthread_mutex_unlock(&g_lock);
+  char full[440]; snprintf(full, sizeof full, "Amalgam MM: %s", m);
+  notify(full);
 }
 
 static void *serve(void *arg) {
@@ -248,20 +348,31 @@ static void patch_launch(pid_t pid) {
   }
   kill(pid, SIGCONT);
   if (tab_rows > 0) { logf_("game %d: Mods tab installed in Settings (%d rows)", pid, tab_rows); tab_save(DIR_DATA "/tab_rows.bin", pid); }
-  else if (tab_err[0]) logf_("game %d: Mods tab not installed: %s", pid, tab_err);
+  else if (tab_err[0]) {
+    logf_("game %d: Mods tab not installed: %s", pid, tab_err);
+    char m[300]; snprintf(m, sizeof m, "The Mods tab could not be added to the game's Settings: %s", tab_err); amm_server_event(&g_srv, AMM_EV_ERROR, m);
+  }
   pthread_mutex_lock(&g_lock);
   g_pid = rc ? 0 : pid;
   if (rc) snprintf(g_srv.game, sizeof g_srv.game, "GTA VI running: nothing applied");
   else snprintf(g_srv.game, sizeof g_srv.game, "GTA VI running: %d fix%s applied", n, n == 1 ? "" : "es");
   pthread_mutex_unlock(&g_lock);
-  if (rc) { logf_("game %d: %s", pid, err); char m[300]; snprintf(m, sizeof m, "Amalgam MM: nothing applied. %s", err); notify(m); }
+  if (rc) {
+    logf_("game %d: %s", pid, err);
+    char m[300]; snprintf(m, sizeof m, "Amalgam MM: nothing applied. %s", err); notify(m);
+    snprintf(m, sizeof m, "Game started: nothing applied. %s", err); amm_server_event(&g_srv, AMM_EV_ERROR, m);
+  }
   else {
     logf_("game %d: build %s, %d fixes applied", pid, c.build->id, n);
+    for (int i = 0; i < g_nsnaps; i++) snap_free(&g_snaps[i]);
+    g_nsnaps = 0;
+    for (int i = 0; i < c.nplugins; i++) for (int k = 0; k < c.plugins[i].nfixes; k++) if (c.plugins[i].fixes[k].active) snap_take(&c.plugins[i].fixes[k]);
     for (int i = 0; i < c.nplugins; i++) for (int k = 0; k < c.plugins[i].nfixes; k++) {
       const struct amm_fix *F = &c.plugins[i].fixes[k];
       if (F->active) logf_("  %s/%s%s", F->plugin->id, F->id, F->service_elf && strcmp(F->service_elf, "builtin") ? " (needs its helper: not started in host v0)" : "");
     }
     char m[160]; snprintf(m, sizeof m, "Amalgam MM: %d fix%s applied", n, n == 1 ? "" : "es"); notify(m);
+    snprintf(m, sizeof m, "Game started: %d fix%s applied", n, n == 1 ? "" : "es"); amm_server_event(&g_srv, AMM_EV_INFO, m);
   }
   amm_free(&c);
 }
@@ -290,7 +401,13 @@ int main(void) {
     pthread_mutex_unlock(&g_lock);
     logf_("game %d already running: adopted for live changes; launch fixes apply at its next start", last);
     { pid_t p2 = last; struct amm_mem_io io = {&p2, io_read, io_write}; int r = tab_reattach(DIR_DATA "/tab_rows.bin", last, &io);
-      if (r > 0) logf_("game %d: reconnected to its Mods tab (%d rows)", last, r); else logf_("game %d: its Mods tab (if any) is not connected; restart the game to use it", last); }
+      if (r > 0) logf_("game %d: reconnected to its Mods tab (%d rows)", last, r); else logf_("game %d: its Mods tab (if any) is not connected; restart the game to use it", last);
+      for (int i = 0; i < g_srv.ctx.nplugins; i++) for (int k = 0; k < g_srv.ctx.plugins[i].nfixes; k++) {
+        const struct amm_fix *F = &g_srv.ctx.plugins[i].fixes[k];
+        if (F->active && amm_fix_state(F, &io) == 1) snap_take(F);
+      }
+      amm_server_event(&g_srv, AMM_EV_INFO, r > 0 ? "Manager restarted: connected to the running game and its Mods tab"
+                                                  : "Manager restarted: connected to the running game (restart the game to use the Mods tab)"); }
     notify("Amalgam MM: GTA VI already running. Live changes work now; launch fixes apply next start");
   }
   for (;;) {

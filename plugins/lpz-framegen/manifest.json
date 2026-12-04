@@ -191,7 +191,7 @@
       "feature": "postfx.no_motion_blur",
       "label": "No motion blur",
       "description": "Motion blur off (it smears generated frames): mov al,[rax+0x528] -> xor al,al at both sites.",
-      "apply": "launch",
+      "apply": "paused",
       "default": false,
       "patches": [
         {
@@ -211,7 +211,7 @@
       "feature": "postfx.no_vignette",
       "label": "No vignette",
       "description": "The vignette branch always skips (6-byte jne -> jmp at both sites).",
-      "apply": "launch",
+      "apply": "paused",
       "default": false,
       "patches": [
         {

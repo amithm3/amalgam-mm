@@ -14,6 +14,10 @@ struct amm_server {
 
 /* (Re)loads everything; s->error says what is wrong, if anything. 0 when the setup can be applied. */
 int amm_server_reload(struct amm_server *s);
+/* Activity shown by the UI: what was applied, what waits for the next start, what failed and why. Any thread. */
+enum { AMM_EV_INFO, AMM_EV_LATER, AMM_EV_ERROR };
+void amm_server_event(struct amm_server *s, int level, const char *text);
+
 /* The same checked changes the API makes, for the host (the in-game tab). Each takes the server lock. */
 int amm_server_select(struct amm_server *s, const char *feature, const char *ref, char *err);
 int amm_server_value(struct amm_server *s, const char *ref, long value, char *err);

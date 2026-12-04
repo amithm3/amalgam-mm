@@ -22,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 
 #define MAX_BODY (2 * 1024 * 1024)
@@ -76,6 +77,35 @@ static int settings_change(struct amm_server *s, struct json *cfg, char *err) {
 }
 
 static pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
+
+/* activity ring (own lock: the host adds events while a request holds g_mx) */
+#define NEV 40
+static pthread_mutex_t g_evmx = PTHREAD_MUTEX_INITIALIZER;
+static struct { long seq; long t; int level; char text[240]; } g_ev[NEV];
+static long g_evseq;
+void amm_server_event(struct amm_server *s, int level, const char *text) {
+  (void)s;
+  pthread_mutex_lock(&g_evmx);
+  int i = (int)(g_evseq % NEV);
+  g_ev[i].seq = ++g_evseq; g_ev[i].t = (long)time(NULL); g_ev[i].level = level;
+  snprintf(g_ev[i].text, sizeof g_ev[i].text, "%s", text);
+  pthread_mutex_unlock(&g_evmx);
+}
+static struct json *events_json(void) {
+  struct json *a = json_new(J_ARR), **tail = &a->child;
+  pthread_mutex_lock(&g_evmx);
+  long first = g_evseq > NEV ? g_evseq - NEV + 1 : 1;
+  for (long q = first; q <= g_evseq; q++) {
+    int i = (int)((q - 1) % NEV);
+    struct json *o = json_new(J_OBJ);
+    json_set(o, "seq", json_new_num((double)g_ev[i].seq)); json_set(o, "t", json_new_num((double)g_ev[i].t));
+    json_set(o, "level", json_new_str(g_ev[i].level == AMM_EV_ERROR ? "error" : g_ev[i].level == AMM_EV_LATER ? "later" : "info"));
+    json_set(o, "text", json_new_str(g_ev[i].text));
+    *tail = o; tail = &o->next;
+  }
+  pthread_mutex_unlock(&g_evmx);
+  return a;
+}
 void amm_server_lock(struct amm_server *s) { (void)s; pthread_mutex_lock(&g_mx); }
 void amm_server_unlock(struct amm_server *s) { (void)s; pthread_mutex_unlock(&g_mx); }
 
@@ -124,11 +154,11 @@ static char *state_reply(struct amm_server *s, const char *message) {
   char *e = json_dump(err), *m = json_dump(msg);
   size_t n = strlen(state) + strlen(sources) + strlen(e) + strlen(m) + 64;
   char *out = malloc(n);
-  struct json *gm = json_new_str(s->game); char *g = json_dump(gm);
-  n += strlen(g) + 16;
+  struct json *gm = json_new_str(s->game), *ev = events_json(); char *g = json_dump(gm), *evs = json_dump(ev);
+  n += strlen(g) + strlen(evs) + 32;
   out = realloc(out, n);
-  if (out) snprintf(out, n, "{\"state\":%s,\"sources\":%s,\"error\":%s,\"message\":%s,\"game\":%s}", state, sources, e, m, g);
-  free(state); free(sources); free(e); free(m); free(g); json_free(err); json_free(msg); json_free(gm); json_free(cfg);
+  if (out) snprintf(out, n, "{\"state\":%s,\"sources\":%s,\"error\":%s,\"message\":%s,\"game\":%s,\"events\":%s}", state, sources, e, m, g, evs);
+  free(state); free(sources); free(e); free(m); free(g); free(evs); json_free(err); json_free(msg); json_free(gm); json_free(ev); json_free(cfg);
   return out;
 }
 
