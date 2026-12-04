@@ -1,0 +1,265 @@
+{
+  "standard": 1,
+  "id": "lpz-framegen",
+  "name": "LPZ Framegen",
+  "short": "LPZ",
+  "author": "Lilpez",
+  "license": "GPL-3.0-or-later",
+  "version": "1.3.3",
+  "credits": "Lilpez (https://github.com/Lilpez/LPZ-Framegen): MihawkGen frame generation, the .eh_frame code area (technique from PS Patch System by illusionyy). Close, weather, motion blur, vignette and graphics fixes from the GTA VI FPS Unlocker (leomars32012-cyber), as the plugin's source credits.",
+  "builds": [
+    "01.002.001"
+  ],
+  "fixes": [
+    {
+      "id": "framegen",
+      "feature": "framegen",
+      "label": "MihawkGen 30 → 60 (LPZ)",
+      "apply": "launch",
+      "default": false,
+      "description": "LPZ's MihawkGen: the game runs its own 30 FPS and a generated frame fills every other refresh of a 60 Hz display. Its code lives at the end of the game's .eh_frame, clear of VI-Patch's code caves.",
+      "service": {
+        "elf": "lpz-framegen.elf",
+        "source": "https://github.com/Lilpez/LPZ-Framegen"
+      },
+      "claims": [
+        {
+          "rva": "0x9aa87f0",
+          "len": 6400,
+          "what": ".eh_frame tail: third-buffer routine and MihawkGen code",
+          "protect": "rwx"
+        },
+        {
+          "rva": "0xdc86000",
+          "len": 3840,
+          "what": "MihawkGen state"
+        },
+        {
+          "rva": "0x851e0d5",
+          "orig": "e80698a400",
+          "what": "display-buffer registration call (third-buffer hook)"
+        },
+        {
+          "rva": "0xe7c6f80",
+          "len": 128,
+          "what": "third-buffer record"
+        },
+        {
+          "rva": "0x852213b",
+          "orig": "e8d070a400",
+          "what": "flip call (frame-gen hook)"
+        },
+        {
+          "rva": "0x62eadc0",
+          "orig": "c4e2791805230c9903c5f8138790000000c3",
+          "what": "TAA2U::Update (render scale)"
+        },
+        {
+          "rva": "0xc7a3e1",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0xc7a627",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x148f3b7",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x64a230e",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x67a2cf2",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x8480de4",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x84811d7",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x85443a4",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x8b032ec",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x8b03968",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        }
+      ],
+      "settings": [
+        {
+          "id": "scale",
+          "label": "Render scale",
+          "type": "choice",
+          "values": [
+            50,
+            60
+          ],
+          "names": [
+            "50 %",
+            "60 %"
+          ],
+          "default": 60,
+          "apply": "launch",
+          "deliver": {
+            "service": "res_pct"
+          }
+        }
+      ]
+    },
+    {
+      "id": "close-fix",
+      "feature": "system.close_fix",
+      "label": "Close-game fix",
+      "description": "Skips the synchronous SAVEDATAA00 / SPACECHECK00.dat probe (CE-108255-1).",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x65742c0",
+          "orig": "488d9d54feffff",
+          "new": "31dbe949040000"
+        }
+      ]
+    },
+    {
+      "id": "weather",
+      "feature": "world.weather.dynamic",
+      "label": "Weather variation",
+      "description": "The cycle picks from all 181 weather cycles instead of the region's sunny list.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x14e7421",
+          "orig": "488b74d608488d3cbf",
+          "new": "6bc043660f1f440000"
+        },
+        {
+          "rva": "0x14e742c",
+          "orig": "440fb74cfe10",
+          "new": "41b9b5000000"
+        },
+        {
+          "rva": "0x14e7435",
+          "orig": "41895708",
+          "new": "0f1f4000"
+        },
+        {
+          "rva": "0x14e7439",
+          "orig": "4c8b44fe08",
+          "new": "0f1f440000"
+        },
+        {
+          "rva": "0x14e7445",
+          "orig": "418b0490",
+          "new": "89d06690"
+        },
+        {
+          "rva": "0x14e744d",
+          "orig": "8d42ff",
+          "new": "8d4272"
+        },
+        {
+          "rva": "0x14e749f",
+          "orig": "418b0c90",
+          "new": "89d16690"
+        }
+      ]
+    },
+    {
+      "id": "no-motion-blur",
+      "feature": "postfx.no_motion_blur",
+      "label": "No motion blur",
+      "description": "Motion blur off (it smears generated frames): mov al,[rax+0x528] -> xor al,al at both sites.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x4067792",
+          "orig": "8a8028050000",
+          "new": "30c090909090"
+        },
+        {
+          "rva": "0x64bbf36",
+          "orig": "8a8028050000",
+          "new": "30c090909090"
+        }
+      ]
+    },
+    {
+      "id": "no-vignette",
+      "feature": "postfx.no_vignette",
+      "label": "No vignette",
+      "description": "The vignette branch always skips (6-byte jne -> jmp at both sites).",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0xa722af",
+          "orig": "0f85a3000000",
+          "new": "e9a400000090"
+        },
+        {
+          "rva": "0xa724cd",
+          "orig": "0f8530010000",
+          "new": "e93101000090"
+        }
+      ]
+    },
+    {
+      "id": "low-shadows",
+      "feature": "graphics.low_shadows",
+      "label": "Lighter shadows",
+      "description": "Shadow map tier 1 (1280) for GPU headroom.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f74417",
+          "orig": "8b83640c0000",
+          "new": "b80100000090"
+        }
+      ]
+    },
+    {
+      "id": "low-volumetrics",
+      "feature": "graphics.low_volumetrics",
+      "label": "Lighter volumetrics",
+      "description": "Volumetric raymarch and light at tier 0.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f741b9",
+          "orig": "8b83a80d0000",
+          "new": "31c090909090"
+        },
+        {
+          "rva": "0x3f741c5",
+          "orig": "8b83a40d0000",
+          "new": "31c090909090"
+        }
+      ]
+    }
+  ]
+}

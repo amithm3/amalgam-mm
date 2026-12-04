@@ -129,3 +129,66 @@ int json_count(const struct json *arr) {
   if (arr && (arr->type == J_ARR || arr->type == J_OBJ)) for (struct json *c = arr->child; c; c = c->next) n++;
   return n;
 }
+
+struct json *json_new(enum json_type t) { return node(t); }
+struct json *json_new_str(const char *s) { struct json *j = node(J_STR); if (j) j->str = strdup(s ? s : ""); return j; }
+struct json *json_new_num(double v) {
+  struct json *j = node(J_NUM); char b[32];
+  if (j) { j->num = v; snprintf(b, sizeof b, "%.15g", v); j->str = strdup(b); }
+  return j;
+}
+void json_del(struct json *obj, const char *key) {
+  if (!obj || obj->type != J_OBJ) return;
+  for (struct json **p = &obj->child; *p; p = &(*p)->next)
+    if ((*p)->key && !strcmp((*p)->key, key)) { struct json *d = *p; *p = d->next; d->next = NULL; json_free(d); return; }
+}
+struct json *json_set(struct json *obj, const char *key, struct json *v) {
+  if (!obj || obj->type != J_OBJ || !v) { json_free(v); return NULL; }
+  json_del(obj, key);
+  v->key = strdup(key);
+  struct json **p = &obj->child; while (*p) p = &(*p)->next;
+  *p = v;
+  return v;
+}
+struct json *json_obj(struct json *obj, const char *key) {
+  struct json *o = json_get(obj, key);
+  return o && o->type == J_OBJ ? o : json_set(obj, key, node(J_OBJ));
+}
+
+struct sb { char *b; size_t n, cap; };
+static void sb_put(struct sb *s, const char *t, size_t n) {
+  if (s->n + n + 1 > s->cap) { size_t c = s->cap ? s->cap : 256; while (s->n + n + 1 > c) c *= 2; char *r = realloc(s->b, c); if (!r) return; s->b = r; s->cap = c; }
+  memcpy(s->b + s->n, t, n); s->n += n; s->b[s->n] = 0;
+}
+static void sb_str(struct sb *s, const char *t) {
+  sb_put(s, "\"", 1);
+  for (; *t; t++) {
+    char e[8];
+    if (*t == '"' || *t == '\\') { e[0] = '\\'; e[1] = *t; sb_put(s, e, 2); }
+    else if ((unsigned char)*t < 0x20) { snprintf(e, sizeof e, "\\u%04x", (unsigned char)*t); sb_put(s, e, 6); }
+    else sb_put(s, t, 1);
+  }
+  sb_put(s, "\"", 1);
+}
+static void dump(struct sb *s, const struct json *j) {
+  switch (j->type) {
+  case J_NULL: sb_put(s, "null", 4); break;
+  case J_BOOL: if (j->num) sb_put(s, "true", 4); else sb_put(s, "false", 5); break;
+  case J_NUM: { char b[32]; snprintf(b, sizeof b, "%.15g", j->num); sb_put(s, b, strlen(b)); break; }
+  case J_STR: sb_str(s, j->str ? j->str : ""); break;
+  case J_ARR: case J_OBJ:
+    sb_put(s, j->type == J_ARR ? "[" : "{", 1);
+    for (struct json *c = j->child; c; c = c->next) {
+      if (c != j->child) sb_put(s, ",", 1);
+      if (j->type == J_OBJ) { sb_str(s, c->key ? c->key : ""); sb_put(s, ":", 1); }
+      dump(s, c);
+    }
+    sb_put(s, j->type == J_ARR ? "]" : "}", 1);
+  }
+}
+char *json_dump(const struct json *j) {
+  struct sb s = {0};
+  sb_put(&s, "", 0);
+  if (j) dump(&s, j);
+  return s.b;
+}

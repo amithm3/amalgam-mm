@@ -1,2 +1,5 @@
 bin/
 *.o
+host/ui_html.h
+.serve/
+settings.json

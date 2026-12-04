@@ -1,0 +1,56 @@
+{
+  "standard": 1,
+  "name": "Amalgam Mod Manager",
+  "plugins": [
+    {
+      "id": "vi-patch",
+      "name": "VI-Patch",
+      "author": "ZiZc3",
+      "version": "main 2026-12-04",
+      "license": "GPL-3.0",
+      "description": "No vignette, no dark edges, no depth of field, no lens flare, no motion blur, skip intro, two weather fixes.",
+      "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/vi-patch/manifest.json",
+      "sha256": "8f08ad217b29baa5028aae629965aa579dbb5c0332d5e059ec735515fa61fb4f"
+    },
+    {
+      "id": "hsgod-unlocker",
+      "name": "GTA VI FPS Unlocker",
+      "author": "HSgod",
+      "version": "1.32",
+      "license": "GPL-3.0",
+      "description": "Dynamic weather (forecast bypass + 181-cycle pick) and the close-game fix.",
+      "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/hsgod-unlocker/manifest.json",
+      "sha256": "82f3106cf36b460c85d47882e01c2d97330e7e3d1d68df56c181d32dd00d2626"
+    },
+    {
+      "id": "amalgam",
+      "name": "Amalgam",
+      "author": "amithm3",
+      "version": "0.10.6",
+      "license": "GPL-3.0",
+      "description": "Amalgam's own no vignette and no dark edges.",
+      "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/amalgam/manifest.json",
+      "sha256": "d29baae83b4645599b4abe4f7d9da1a5e5ababe52d81298329b115ee1522be7d"
+    },
+    {
+      "id": "lpz-framegen",
+      "name": "LPZ Framegen",
+      "author": "Lilpez",
+      "version": "1.3.3",
+      "license": "GPL-3.0-or-later",
+      "description": "MihawkGen frame generation 30 → 60 on 60 Hz displays, plus LPZ's close, weather, motion blur, vignette and graphics fixes.",
+      "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/lpz-framegen/manifest.json",
+      "sha256": "ad60501f82d3d52f30a64ac1670716e69b02c46e9c959bfbf9d516b08450e52f"
+    },
+    {
+      "id": "gk-lsfg",
+      "name": "gk-lzp-lsfg",
+      "author": "gangouskhan",
+      "version": "0.9",
+      "license": "GPL-3.0",
+      "description": "LSFG frame generation 40 → 80 with dynamic render scale on 120 Hz, plus gk's close, weather, motion blur and graphics fixes.",
+      "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/gk-lsfg/manifest.json",
+      "sha256": "f66598844a9af846e971d9b74883c87a61b62e14e8f68d2cd83e037cc1cbce79"
+    }
+  ]
+}

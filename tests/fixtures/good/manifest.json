@@ -1,0 +1,5 @@
+{ "standard": 1, "id": "test-good", "name": "Test plugin", "author": "tests", "license": "GPL-3.0", "version": "1.0",
+  "builds": ["01.002.001"],
+  "fixes": [ { "id": "bloom", "feature": "postfx.no_bloom", "label": "Test bloom", "apply": "launch", "default": true,
+               "settings": [ { "id": "level", "label": "Level", "type": "range", "min": 0, "max": 4, "default": 2 } ],
+               "patches": [ { "rva": "0x1000", "orig": "48", "new": "90" } ] } ] }

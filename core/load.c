@@ -124,11 +124,15 @@ int amm_load_registry(struct amm_ctx *c, const char *dir, char *err) {
   struct json *fs = json_get(j, "features");
   c->nfeatures = json_count(fs);
   c->features = calloc((size_t)(c->nfeatures ? c->nfeatures : 1), sizeof *c->features);
+  c->feature_labels = calloc((size_t)(c->nfeatures ? c->nfeatures : 1), sizeof *c->feature_labels);
+  c->feature_cats = calloc((size_t)(c->nfeatures ? c->nfeatures : 1), sizeof *c->feature_cats);
   i = 0;
   if (fs) for (struct json *f = fs->child; f; f = f->next, i++) {
     const char *id = json_str(f, "id");
     if (!ident_ok(id)) { json_free(j); return E("%s: feature %d has an invalid id", path, i); }
     c->features[i] = xstrdup(id);
+    c->feature_labels[i] = xstrdup(json_str(f, "label") ? json_str(f, "label") : id);
+    c->feature_cats[i] = xstrdup(json_str(f, "category") ? json_str(f, "category") : "Other");
   }
   json_free(j);
   return 0;
@@ -165,7 +169,7 @@ static int load_setting(struct amm_setting *S, const struct json *s, const char 
   S->value = S->def;
   if (apply_of(json_str(s, "apply"), &S->apply)) return E("%s: setting %s: bad apply", where, S->id);
   struct json *dl = json_get(s, "deliver");
-  if (dl) S->slot = xstrdup(json_str(dl, "slot"));
+  if (dl) { S->slot = xstrdup(json_str(dl, "slot")); S->service_key = xstrdup(json_str(dl, "service")); }
   return 0;
 }
 
@@ -206,6 +210,31 @@ static int load_fix(struct amm_ctx *c, struct amm_plugin *P, struct amm_fix *F, 
     if (json_get(m, "at")) { if (u64(json_get(m, "at"), &M->at)) return E("%s: memory %s: bad at", where, M->name); M->pinned = 1; }
     M->init = xstrdup(json_str(m, "init"));
   }
+  struct json *cs = json_get(f, "claims");
+  F->nclaims = json_count(cs);
+  F->claims = calloc((size_t)(F->nclaims ? F->nclaims : 1), sizeof *F->claims);
+  i = 0;
+  if (cs) for (struct json *m = cs->child; m; m = m->next, i++) {
+    struct amm_claim *C = &F->claims[i]; uint64_t len = 0; uint8_t buf[4096];
+    if (u64(json_get(m, "rva"), &C->rva)) return E("%s: claim %d needs an rva", where, i);
+    const char *o = json_str(m, "orig");
+    if (o) {
+      int n = amm_hex(o, buf, sizeof buf);
+      if (n <= 0) return E("%s: claim %d: bad orig hex", where, i);
+      C->orig = malloc((size_t)n); memcpy(C->orig, buf, (size_t)n); len = (uint64_t)n;
+    } else if (u64(json_get(m, "len"), &len) || !len || len > 1 << 20) return E("%s: claim %d needs len or orig", where, i);
+    C->len = (size_t)len;
+    C->what = xstrdup(json_str(m, "what"));
+    const char *pr = json_str(m, "protect"); C->rwx = pr && !strcmp(pr, "rwx");
+  }
+  struct json *svc = json_get(f, "service");
+  if (svc) {
+    F->service_elf = xstrdup(json_str(svc, "elf")); F->service_source = xstrdup(json_str(svc, "source"));
+    if (!F->service_elf || strchr(F->service_elf, '/')) return E("%s: service.elf must be a file name in the plugin folder", where);
+    char p[1200]; snprintf(p, sizeof p, "%s/%s", P->dir, F->service_elf);
+    FILE *t = fopen(p, "rb"); F->service_ready = t != NULL; if (t) fclose(t);
+  }
+  if (F->nclaims && !svc) return E("%s: claims need a service that writes them", where);
   struct json *ss = json_get(f, "settings");
   F->nsettings = json_count(ss);
   F->settings = calloc((size_t)(F->nsettings ? F->nsettings : 1), sizeof *F->settings);
@@ -215,7 +244,7 @@ static int load_fix(struct amm_ctx *c, struct amm_plugin *P, struct amm_fix *F, 
   F->excludes = strings(json_get(f, "excludes"), &F->nexcludes);
   for (i = 0; i < F->nrequires; i++) if (!known_feature(c, F->requires[i])) return E("%s: requires unknown feature %s", where, F->requires[i]);
   for (i = 0; i < F->nexcludes; i++) if (!known_feature(c, F->excludes[i])) return E("%s: excludes unknown feature %s", where, F->excludes[i]);
-  if (!F->npatches && !F->nmems) return E("%s: changes nothing (no patches, no memory)", where);
+  if (!F->npatches && !F->nmems && !F->nclaims) return E("%s: changes nothing (no patches, memory or claims)", where);
   return 0;
 }
 
@@ -224,8 +253,8 @@ static int load_plugin(struct amm_ctx *c, struct amm_plugin *P, const char *dir,
   struct json *j = load_json(path, err); if (!j) return -1;
   struct json *st = json_get(j, "standard");
   if (!st || st->num != AMM_STANDARD) { json_free(j); return E("%s: standard must be %d", path, AMM_STANDARD); }
-  P->dir = xstrdup(dir);
-  P->id = xstrdup(json_str(j, "id")); P->name = xstrdup(json_str(j, "name")); P->author = xstrdup(json_str(j, "author"));
+  P->dir = xstrdup(dir); P->enabled = 1;
+  P->id = xstrdup(json_str(j, "id")); P->name = xstrdup(json_str(j, "name")); P->short_name = xstrdup(json_str(j, "short") ? json_str(j, "short") : json_str(j, "name")); P->author = xstrdup(json_str(j, "author"));
   P->license = xstrdup(json_str(j, "license")); P->version = xstrdup(json_str(j, "version")); P->credits = xstrdup(json_str(j, "credits"));
   if (!ident_ok(P->id) || !P->name || !P->author || !P->license) { json_free(j); return E("%s: needs id, name, author and license", path); }
   P->builds = strings(json_get(j, "builds"), &P->nbuilds);
@@ -302,18 +331,20 @@ void amm_free(struct amm_ctx *c) {
       for (int x = 0; x < F->nmems; x++) { free(F->mems[x].name); free(F->mems[x].init); free(F->mems[x].bytes); }
       for (int x = 0; x < F->nsettings; x++) {
         struct amm_setting *S = &F->settings[x];
-        free(S->id); free(S->label); free(S->desc); free(S->values); free(S->slot);
+        free(S->id); free(S->label); free(S->desc); free(S->values); free(S->slot); free(S->service_key);
         if (S->names) for (int y = 0; y < S->nvalues; y++) free(S->names[y]);
         free(S->names);
       }
       for (int x = 0; x < F->nrequires; x++) free(F->requires[x]);
       for (int x = 0; x < F->nexcludes; x++) free(F->excludes[x]);
-      free(F->patches); free(F->mems); free(F->settings); free(F->requires); free(F->excludes);
+      for (int x = 0; x < F->nclaims; x++) { free(F->claims[x].what); free(F->claims[x].orig); }
+      free(F->patches); free(F->mems); free(F->settings); free(F->requires); free(F->excludes); free(F->claims);
+      free(F->service_elf); free(F->service_source);
       free(F->id); free(F->feature); free(F->label); free(F->desc);
     }
     for (int k = 0; k < P->nbuilds; k++) free(P->builds[k]);
     free(P->builds); free(P->fixes);
-    free(P->dir); free(P->id); free(P->name); free(P->author); free(P->license); free(P->version); free(P->credits);
+    free(P->dir); free(P->id); free(P->name); free(P->short_name); free(P->author); free(P->license); free(P->version); free(P->credits);
   }
   free(c->plugins);
   for (int i = 0; i < c->nbuilds; i++) {
@@ -323,7 +354,7 @@ void amm_free(struct amm_ctx *c) {
     free(B->fp); free(B->regions); free(B->id); free(B->title);
   }
   free(c->builds);
-  for (int i = 0; i < c->nfeatures; i++) free(c->features[i]);
-  free(c->features);
+  for (int i = 0; i < c->nfeatures; i++) { free(c->features[i]); free(c->feature_labels[i]); free(c->feature_cats[i]); }
+  free(c->features); free(c->feature_labels); free(c->feature_cats);
   memset(c, 0, sizeof *c);
 }

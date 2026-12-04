@@ -1,21 +1,109 @@
 {
   "features": [
-    { "id": "postfx.no_vignette",    "label": "No vignette",          "category": "Visual" },
-    { "id": "postfx.no_dark_edges",  "label": "No dark edges",        "category": "Visual" },
-    { "id": "postfx.no_dof",         "label": "No depth of field",    "category": "Visual" },
-    { "id": "postfx.no_lens_flare",  "label": "No lens flare",        "category": "Visual" },
-    { "id": "postfx.no_motion_blur", "label": "No motion blur",       "category": "Visual" },
-    { "id": "postfx.no_bloom",       "label": "No bloom",             "category": "Visual" },
-    { "id": "boot.skip_intro",       "label": "Skip intro logos",     "category": "Game" },
-    { "id": "world.weather.dynamic", "label": "Weather fix",          "category": "Game" },
-    { "id": "system.close_fix",      "label": "Close-game fix",       "category": "Game" },
-    { "id": "timing.fps_cap",        "label": "Frame rate cap",       "category": "Performance" },
-    { "id": "display.hdmi_120",      "label": "HDMI 120 Hz",          "category": "Performance" },
-    { "id": "render.scale",          "label": "Render resolution",    "category": "Performance" },
-    { "id": "framegen",              "label": "Frame generation",     "category": "Performance" },
-    { "id": "camera.first_person",   "label": "First person",         "category": "Camera" },
-    { "id": "camera.fov",            "label": "Field of view",        "category": "Camera" },
-    { "id": "camera.no_shake",       "label": "No camera shake",      "category": "Camera" },
-    { "id": "camera.freecam",        "label": "Free camera",          "category": "Camera" }
+    {
+      "id": "postfx.no_vignette",
+      "label": "No vignette",
+      "category": "Visual"
+    },
+    {
+      "id": "postfx.no_dark_edges",
+      "label": "No dark edges",
+      "category": "Visual"
+    },
+    {
+      "id": "postfx.no_dof",
+      "label": "No depth of field",
+      "category": "Visual"
+    },
+    {
+      "id": "postfx.no_lens_flare",
+      "label": "No lens flare",
+      "category": "Visual"
+    },
+    {
+      "id": "postfx.no_motion_blur",
+      "label": "No motion blur",
+      "category": "Visual"
+    },
+    {
+      "id": "postfx.no_bloom",
+      "label": "No bloom",
+      "category": "Visual"
+    },
+    {
+      "id": "boot.skip_intro",
+      "label": "Skip intro logos",
+      "category": "Game"
+    },
+    {
+      "id": "world.weather.dynamic",
+      "label": "Weather fix",
+      "category": "Game"
+    },
+    {
+      "id": "system.close_fix",
+      "label": "Close-game fix",
+      "category": "Game"
+    },
+    {
+      "id": "timing.fps_cap",
+      "label": "Frame rate cap",
+      "category": "Performance"
+    },
+    {
+      "id": "display.hdmi_120",
+      "label": "HDMI 120 Hz",
+      "category": "Performance"
+    },
+    {
+      "id": "render.scale",
+      "label": "Render resolution",
+      "category": "Performance"
+    },
+    {
+      "id": "framegen",
+      "label": "Frame generation",
+      "category": "Performance"
+    },
+    {
+      "id": "camera.first_person",
+      "label": "First person",
+      "category": "Camera"
+    },
+    {
+      "id": "camera.fov",
+      "label": "Field of view",
+      "category": "Camera"
+    },
+    {
+      "id": "camera.no_shake",
+      "label": "No camera shake",
+      "category": "Camera"
+    },
+    {
+      "id": "camera.freecam",
+      "label": "Free camera",
+      "category": "Camera"
+    },
+    {
+      "id": "graphics.low_shadows",
+      "label": "Lighter shadows",
+      "category": "Graphics"
+    },
+    {
+      "id": "graphics.low_volumetrics",
+      "label": "Lighter volumetrics",
+      "category": "Graphics"
+    },
+    {
+      "id": "graphics.low_reflections",
+      "label": "Lighter reflections",
+      "category": "Graphics"
+    },
+    {
+      "id": "graphics.low_bvh",
+      "label": "Lighter ray-tracing (BVH)",
+      "category": "Graphics"
+    }
   ]
 }

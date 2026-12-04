@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amalgam Mod Manager</title>
+<style>
+:root{
+  --bg:#0a0c11;--surface:#12151d;--surface2:#171b25;--line:#232837;--line2:#2e3446;
+  --text:#e7e9f0;--muted:#8b93a7;--dim:#5d6579;
+  --a1:#2dd4bf;--a2:#8b5cf6;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;
+  --r:14px;--grad:linear-gradient(135deg,var(--a1),var(--a2));
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+button,input{font:inherit;color:inherit}
+a{color:var(--a1)}
+.wrap{max-width:1100px;margin:0 auto;padding:0 20px}
+
+/* header */
+header{position:sticky;top:0;z-index:5;background:rgba(10,12,17,.86);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:14px;height:64px}
+.logo{width:36px;height:36px;border-radius:10px;background:var(--grad);display:grid;place-items:center;font-weight:800;color:#0a0c11;letter-spacing:-.5px;flex:none}
+.title{font-weight:700;font-size:16px;white-space:nowrap}
+.title small{display:block;font-weight:500;font-size:12px;color:var(--muted)}
+.grow{flex:1}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line2);border-radius:999px;font-size:12px;color:var(--muted);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(52,211,153,.15)}
+.dot.warn{background:var(--warn);box-shadow:0 0 0 3px rgba(251,191,36,.15)}
+nav{display:flex;gap:4px}
+nav button{background:none;border:0;padding:8px 14px;border-radius:10px;color:var(--muted);cursor:pointer;font-weight:600}
+nav button:hover{color:var(--text);background:var(--surface)}
+nav button.on{color:var(--text);background:var(--surface2);box-shadow:inset 0 0 0 1px var(--line2)}
+
+/* banner */
+.banner{margin:18px 0 0;padding:12px 16px;border-radius:12px;border:1px solid rgba(251,191,36,.35);background:rgba(251,191,36,.07);color:#fde68a;font-size:14px;display:none}
+.banner b{color:var(--warn)}
+
+main.wrap{padding-top:28px;padding-bottom:80px}
+h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:28px 2px 12px;font-weight:700}
+h2:first-child{margin-top:4px}
+.lead{color:var(--muted);margin:0 2px 18px;font-size:14px}
+
+/* feature rows */
+.list{display:grid;gap:10px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px}
+.card.active{border-color:var(--line2)}
+.frow{display:flex;gap:16px;align-items:flex-start}
+.fmain{flex:1;min-width:0}
+.fname{font-weight:650;font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fdesc{color:var(--muted);font-size:13.5px;margin-top:4px;overflow-wrap:anywhere}
+.by{display:block;margin-top:6px;font-size:12px;color:var(--dim)}
+.tag{font-size:11px;font-weight:700;letter-spacing:.03em;padding:2px 8px;border-radius:999px;background:var(--surface2);color:var(--muted);border:1px solid var(--line2)}
+.tag.live{color:var(--a1);border-color:rgba(45,212,191,.35)}
+.tag.launch{color:#c4b5fd;border-color:rgba(139,92,246,.4)}
+.tag.warn{color:var(--warn);border-color:rgba(251,191,36,.4)}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;background:var(--bg);border:1px solid var(--line);border-radius:12px}
+.seg button{border:0;background:none;padding:6px 12px;border-radius:9px;cursor:pointer;color:var(--muted);font-weight:600;font-size:13px;white-space:nowrap}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--surface2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line2)}
+.seg button.on.pick{background:var(--grad);color:#0a0c11;box-shadow:none}
+.settings{display:grid;gap:12px;margin-top:14px;padding-top:14px;border-top:1px dashed var(--line2)}
+.srow{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+.slabel{font-size:14px}
+.slabel small{display:block;color:var(--muted);font-size:12.5px}
+input[type=range]{width:220px;accent-color:var(--a2)}
+.val{min-width:36px;text-align:right;font-variant-numeric:tabular-nums;color:var(--a1);font-weight:700}
+
+/* switch */
+.sw{position:relative;width:46px;height:26px;flex:none;cursor:pointer}
+.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw span{position:absolute;inset:0;border-radius:999px;background:var(--line2);transition:.18s}
+.sw span:after{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;border-radius:50%;background:#cfd4df;transition:.18s}
+.sw input:checked+span{background:var(--grad)}
+.sw input:checked+span:after{transform:translateX(20px);background:#fff}
+.sw input:focus-visible+span{outline:2px solid var(--a1);outline-offset:2px}
+
+/* plugins */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.ptop{display:flex;gap:12px;align-items:flex-start}
+.pav{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;font-weight:800;flex:none;color:#0a0c11}
+.pname{font-weight:700}
+.pmeta{color:var(--muted);font-size:13px}
+.credits{color:var(--muted);font-size:12.5px;margin:10px 0 0;overflow-wrap:anywhere}
+.credits a{color:var(--a1);text-decoration:none}
+.credits a:hover{text-decoration:underline}
+.fixes{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.fx{font-size:12px;padding:3px 9px;border-radius:8px;background:var(--surface2);border:1px solid var(--line);color:var(--muted)}
+.fx.on{color:var(--text);border-color:rgba(45,212,191,.4)}
+.fx.on:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--a1);margin-right:6px;vertical-align:1px}
+.pfoot{display:flex;align-items:center;gap:10px;margin-top:14px}
+.btn{border:1px solid var(--line2);background:var(--surface2);padding:7px 14px;border-radius:10px;cursor:pointer;font-weight:600;font-size:13px}
+.btn:hover{border-color:var(--dim)}
+.btn.primary{background:var(--grad);border:0;color:#0a0c11}
+.btn.danger{color:var(--bad);border-color:rgba(248,113,113,.35);background:none}
+.btn:disabled{opacity:.5;cursor:default}
+.muted{color:var(--muted)}
+.off{opacity:.55}
+
+/* store */
+.srcs{display:grid;gap:8px}
+.src{display:flex;gap:8px;align-items:center}
+.src code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--bg);border:1px solid var(--line);padding:8px 10px;border-radius:10px;font-size:12.5px}
+.add{display:flex;gap:8px;margin-top:10px}
+.add input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line2);border-radius:10px;padding:8px 12px}
+.drop{display:block;border:1.5px dashed var(--line2);border-radius:var(--r);padding:18px;text-align:center;color:var(--muted);cursor:pointer}
+.drop:hover,.drop.over{border-color:var(--a1);color:var(--text)}
+.empty{color:var(--muted);text-align:center;padding:28px;border:1px dashed var(--line);border-radius:var(--r)}
+
+/* toast */
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;transition:.2s;max-width:min(680px,92vw);
+  background:var(--surface2);border:1px solid var(--line2);padding:12px 16px;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.5);font-size:14px;z-index:10}
+#toast.show{opacity:1;transform:translateX(-50%)}
+#toast.err{border-color:rgba(248,113,113,.5);color:#fecaca}
+
+@media (max-width:720px){
+  .wrap{padding:0 14px}
+  .frow>.seg,.frow>.sw{align-self:flex-start}
+  .bar{height:auto;flex-wrap:wrap;padding:10px 0;gap:10px}
+  nav{order:3;width:100%}
+  .frow{flex-direction:column}
+  input[type=range]{width:160px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <div class="logo">Am</div>
+    <div class="title">Amalgam Mod Manager<small id="build">GTA VI</small></div>
+    <div class="grow"></div>
+    <nav id="nav">
+      <button data-tab="features" class="on">Features</button>
+      <button data-tab="plugins">Plugins</button>
+      <button data-tab="store">Store</button>
+    </nav>
+    <span class="chip" id="status"><span class="dot"></span>Ready</span>
+  </div>
+</header>
+<div class="wrap"><div class="banner" id="banner"></div></div>
+<main class="wrap" id="main"></main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+let S = null, SOURCES = [], TAB = ["features", "plugins", "store"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "features", CATALOG = {}, confirmUninstall = null;
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const APPLY = {live: ["live", "Live"], paused: ["live", "Live (brief pause)"], launch: ["launch", "Next game launch"]};
+const CAT_ORDER = ["Performance", "Visual", "Game", "Graphics", "Camera", "Other"];
+
+function toast(msg, err) {
+  const t = $("#toast"); t.textContent = msg; t.className = err ? "err show" : "show";
+  clearTimeout(t._h); t._h = setTimeout(() => t.className = err ? "err" : "", err ? 6000 : 2200);
+}
+async function call(path, body, raw) {
+  let r, j;
+  try {
+    r = await fetch(path, {method: body === undefined ? "GET" : "POST", headers: {"Content-Type": "application/json"},
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body)});
+    j = await r.json();
+  } catch (e) { toast("No answer from the manager", true); return false; }
+  if (!r.ok) { toast(j.error || ("Error " + r.status), true); return false; }
+  S = j.state; SOURCES = j.sources || []; window._lastError = j.error || "";
+  if (j.message) toast(j.message);
+  render(); return true;
+}
+
+/* colour for a plugin's avatar, stable per id */
+function hue(id) { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
+function avatar(p) {
+  const h = hue(p.id), init = (p.name || p.id).replace(/[^A-Za-z0-9 ]/g, "").split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase();
+  return `<div class="pav" style="background:linear-gradient(135deg,hsl(${h} 70% 62%),hsl(${(h + 50) % 360} 65% 55%))">${esc(init)}</div>`;
+}
+
+function render() {
+  if (!S) { $("#main").innerHTML = `<div class="empty">The plugin library could not be loaded.</div>`; return; }
+  $("#build").textContent = S.build ? S.build.title || ("GTA VI " + S.build.id) : "GTA VI";
+  const err = (window._lastError || "");
+  const st = $("#status"), ban = $("#banner");
+  if (err) { st.innerHTML = `<span class="dot warn"></span>Needs attention`; ban.style.display = "block"; ban.innerHTML = `<b>Can't apply this setup:</b> ${esc(err)}`; }
+  else { st.innerHTML = `<span class="dot"></span>Ready`; ban.style.display = "none"; }
+  document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === TAB));
+  $("#main").innerHTML = TAB === "features" ? features() : TAB === "plugins" ? plugins() : store();
+  if (TAB === "store") loadCatalogs();
+}
+
+/* ---------- Features ---------- */
+/* picker label: the plugin's short name; when one plugin offers several versions, what sets them apart */
+function shortName(p, f) {
+  const plug = S.plugins.find(x => x.id === p.plugin), base = plug ? plug.short || plug.name : p.plugin;
+  if (!f || f.providers.filter(x => x.plugin === p.plugin).length < 2) return base;
+  const extra = p.label.startsWith(f.label) ? p.label.slice(f.label.length).trim() : p.label;
+  return extra ? `${base} ${extra}` : base;
+}
+/* credits: URLs become links, shown by their path (github.com/owner/repo) */
+function linkify(t) {
+  return esc(t).replace(/https:\/\/[^\s)<;,]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u.replace(/^https:\/\//, "")}</a>`);
+}
+function plugName(id) { const p = S.plugins.find(x => x.id === id); return p ? p.name : id; }
+function settingControl(prov, s) {
+  const ref = `${prov.ref}/${s.id}`;
+  let ctl;
+  if (s.type === "bool") ctl = `<label class="sw"><input type="checkbox" ${s.value ? "checked" : ""} data-value="${esc(ref)}"><span></span></label>`;
+  else if (s.type === "choice") ctl = `<div class="seg">${s.values.map((v, i) =>
+      `<button class="${v === s.value ? "on pick" : ""}" data-value="${esc(ref)}" data-v="${v}">${esc(s.names ? s.names[i] : v)}</button>`).join("")}</div>`;
+  else ctl = `<div style="display:flex;align-items:center;gap:10px"><input type="range" min="${s.min}" max="${s.max}" value="${s.value}" data-range="${esc(ref)}"><span class="val">${s.value}</span></div>`;
+  return `<div class="srow"><div class="slabel">${esc(s.label)}${s.description ? `<small>${esc(s.description)}</small>` : ""}</div>${ctl}</div>`;
+}
+function featureCard(f) {
+  const active = f.providers.find(p => p.ref === f.active);
+  const shown = active || f.providers.find(p => p.default) || f.providers[0];
+  const [cls, when] = APPLY[shown.apply] || APPLY.launch;
+  let picker;
+  if (f.providers.length === 1)
+    picker = `<label class="sw" title="${active ? "On" : "Off"}"><input type="checkbox" ${active ? "checked" : ""} data-feature="${esc(f.id)}" data-ref="${esc(shown.ref)}"><span></span></label>`;
+  else
+    picker = `<div class="seg"><button class="${!active ? "on" : ""}" data-feature="${esc(f.id)}" data-pick="off">Off</button>${f.providers.map(p =>
+      `<button class="${p.ref === f.active ? "on pick" : ""}" data-feature="${esc(f.id)}" data-pick="${esc(p.ref)}" title="${esc(p.label)} by ${esc(p.by)}">${esc(shortName(p, f))}</button>`).join("")}</div>`;
+  const desc = active ? `${esc(active.description || active.label)}<span class="by">${active.label !== f.label ? esc(active.label) + " · " : ""}by ${esc(active.by)} · ${esc(plugName(active.plugin))}</span>`
+                      : f.providers.length > 1 ? `${f.providers.length} versions available: ${f.providers.map(p => esc(shortName(p, f))).join(", ")}`
+                      : `${esc(shown.description || shown.label)}<span class="by">by ${esc(shown.by)} · ${esc(plugName(shown.plugin))}</span>`;
+  const settings = active && active.settings.length ? `<div class="settings">${active.settings.map(s => settingControl(active, s)).join("")}</div>` : "";
+  return `<div class="card ${active ? "active" : ""}"><div class="frow"><div class="fmain">
+      <div class="fname">${esc(f.label)} <span class="tag ${cls}">${when}</span>${shown.service ? (shown.service.ready
+        ? `<span class="tag" title="Runs a helper process that writes ${shown.service.claims} reserved areas">helper</span>`
+        : `<span class="tag warn" title="${esc(shown.service.elf)} is not in the plugin yet">helper not installed</span>`) : ""}</div>
+      <div class="fdesc">${desc}</div></div>${picker}</div>${settings}</div>`;
+}
+function features() {
+  const fs = S.features.filter(f => f.providers.length);
+  if (!fs.length) return `<div class="empty">No fixes installed yet. Add plugins from the <a href="#" data-goto="store">Store</a>.</div>`;
+  const cats = [...new Set(fs.map(f => f.category))].sort((a, b) => (CAT_ORDER.indexOf(a) + 1 || 99) - (CAT_ORDER.indexOf(b) + 1 || 99));
+  const on = fs.filter(f => f.active).length;
+  return `<p class="lead">${on} of ${fs.length} features on. Where several mods fix the same thing, pick whose version you want.</p>` +
+    cats.map(c => `<h2>${esc(c)}</h2><div class="list">${fs.filter(f => f.category === c).map(featureCard).join("")}</div>`).join("");
+}
+
+/* ---------- Plugins ---------- */
+function plugins() {
+  if (!S.plugins.length) return `<div class="empty">No plugins installed. Add some from the <a href="#" data-goto="store">Store</a>.</div>`;
+  const label = id => (S.features.find(f => f.id === id) || {}).label || id;
+  return `<p class="lead">${S.plugins.length} installed. Turning a plugin off switches off every fix it provides; its choices come back when you turn it on.</p>
+  <div class="grid">${S.plugins.map(p => `<div class="card ${p.enabled ? "" : "off"}">
+    <div class="ptop">${avatar(p)}<div class="fmain"><div class="pname">${esc(p.name)}</div>
+      <div class="pmeta">${esc(p.author)}${p.version ? " · " + esc(p.version) : ""} · ${esc(p.license)}${p.supported ? "" : " · <span style='color:var(--warn)'>not for this game version</span>"}</div></div>
+      <label class="sw" title="${p.enabled ? "Enabled" : "Disabled"}"><input type="checkbox" ${p.enabled ? "checked" : ""} data-plugin="${esc(p.id)}"><span></span></label></div>
+    ${p.credits ? `<p class="credits">${linkify(p.credits)}</p>` : ""}
+    <div class="fixes">${p.fixes.map(x => `<span class="fx ${x.active ? "on" : ""}" title="${esc(label(x.feature))}">${esc(x.label)}</span>`).join("")}</div>
+    <div class="pfoot"><span class="muted" style="font-size:12.5px">${p.fixes.filter(x => x.active).length} of ${p.fixes.length} in use</span><div class="grow"></div>
+      ${confirmUninstall === p.id ? `<span class="muted" style="font-size:13px">Remove ${esc(p.name)}?</span><button class="btn" data-cancel>Cancel</button><button class="btn danger" data-uninstall="${esc(p.id)}">Uninstall</button>`
+                                  : `<button class="btn danger" data-ask="${esc(p.id)}">Uninstall</button>`}</div>
+  </div>`).join("")}</div>`;
+}
+
+/* ---------- Store ---------- */
+function store() {
+  return `<h2>Sources</h2><p class="lead">Catalogs of plugins (catalog.json). Your browser downloads plugins from them and hands them to the manager.</p>
+  <div class="card"><div class="srcs">${SOURCES.length ? SOURCES.map((u, i) => `<div class="src"><code>${esc(u)}</code><button class="btn danger" data-rmsrc="${i}">Remove</button></div>`).join("")
+                                                    : `<div class="muted" style="font-size:14px">No sources yet.</div>`}</div>
+    <div class="add"><input id="srcurl" placeholder="https://…/catalog.json" autocomplete="off"><button class="btn primary" id="addsrc">Add source</button></div></div>
+  <h2>Available</h2><div id="catalog" class="list">${SOURCES.length ? `<div class="empty">Loading catalogs…</div>` : `<div class="empty">Add a source to browse plugins.</div>`}</div>
+  <h2>Install from a file</h2>
+  <label class="drop" id="drop">Drop a plugin's <b>manifest.json</b> here, or click to choose one<input type="file" id="file" accept=".json,application/json" hidden></label>`;
+}
+async function loadCatalogs() {
+  if (!SOURCES.length) return;
+  const box = $("#catalog"); if (!box) return;
+  const rows = [];
+  for (const url of SOURCES) {
+    try {
+      const r = await fetch(url, {cache: "no-store"}); const c = await r.json();
+      for (const p of (c.plugins || [])) rows.push({...p, source: c.name || url});
+    } catch (e) { rows.push({error: `Could not read ${url}`}); }
+  }
+  CATALOG = {};
+  if (TAB !== "store" || !$("#catalog")) return;
+  $("#catalog").innerHTML = rows.length ? rows.map((p, i) => {
+    if (p.error) return `<div class="card muted">${esc(p.error)}</div>`;
+    CATALOG[i] = p;
+    const inst = S.plugins.find(x => x.id === p.id);
+    const state = !inst ? `<button class="btn primary" data-install="${i}">Install</button>`
+                : inst.version !== p.version ? `<span class="muted" style="font-size:12.5px">installed ${esc(inst.version || "?")}</span><button class="btn primary" data-install="${i}">Update to ${esc(p.version)}</button>`
+                : `<span class="tag live">Installed</span>`;
+    return `<div class="card"><div class="ptop">${avatar(p)}<div class="fmain"><div class="pname">${esc(p.name)}</div>
+      <div class="pmeta">${esc(p.author)} · ${esc(p.version || "")} · ${esc(p.license || "")} · from ${esc(p.source)}</div>
+      ${p.description ? `<div class="fdesc">${esc(p.description)}</div>` : ""}</div><div style="display:flex;gap:8px;align-items:center">${state}</div></div></div>`;
+  }).join("") : `<div class="empty">These catalogs list no plugins.</div>`;
+}
+async function install(p) {
+  try {
+    const r = await fetch(p.manifest, {cache: "no-store"}); const text = await r.text();
+    if (p.sha256 && sha256(text) !== p.sha256.toLowerCase()) { toast(`${p.name}: the download doesn't match the catalog's checksum; not installed`, true); return; }
+    await call("/api/install", text, true);
+  } catch (e) { toast(`Could not download ${p.name}`, true); }
+}
+
+/* SHA-256 (crypto.subtle needs HTTPS, the console serves plain HTTP) */
+function sha256(str) {
+  const b = new TextEncoder().encode(str), K = [], H = [];
+  let n = 2; for (let i = 0; i < 64; n++) { let p = true; for (let d = 2; d * d <= n; d++) if (n % d === 0) { p = false; break; }
+    if (p) { if (i < 8) H[i] = (Math.pow(n, 1 / 2) * 2 ** 32) | 0; K[i++] = (Math.pow(n, 1 / 3) * 2 ** 32) | 0; } }
+  const l = b.length, m = new Uint8Array(((l + 9 + 63) >> 6) << 6); m.set(b); m[l] = 0x80;
+  const v = new DataView(m.buffer); v.setUint32(m.length - 4, l * 8); v.setUint32(m.length - 8, Math.floor(l / 2 ** 29));
+  const w = new Int32Array(64), r = (x, s) => (x >>> s) | (x << (32 - s));
+  for (let o = 0; o < m.length; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = v.getInt32(o + i * 4);
+    for (let i = 16; i < 64; i++) w[i] = (w[i - 16] + (r(w[i - 15], 7) ^ r(w[i - 15], 18) ^ (w[i - 15] >>> 3)) + w[i - 7] + (r(w[i - 2], 17) ^ r(w[i - 2], 19) ^ (w[i - 2] >>> 10))) | 0;
+    let [a, bb, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0, t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & bb) ^ (a & c) ^ (bb & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = bb; bb = a; a = (t1 + t2) | 0;
+    }
+    [a, bb, c, d, e, f, g, h].forEach((x, i) => H[i] = (H[i] + x) | 0);
+  }
+  return H.map(x => (x >>> 0).toString(16).padStart(8, "0")).join("");
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button,a,[data-goto]"); if (!t) return;
+  if (t.dataset.tab) { TAB = t.dataset.tab; confirmUninstall = null; history.replaceState(null, "", "#" + TAB); render(); return; }
+  if (t.dataset.goto) { e.preventDefault(); TAB = t.dataset.goto; render(); return; }
+  if (t.dataset.pick) { await call("/api/select", {feature: t.dataset.feature, ref: t.dataset.pick}); return; }
+  if (t.dataset.v !== undefined && t.dataset.value) { await call("/api/value", {ref: t.dataset.value, value: Number(t.dataset.v)}); return; }
+  if (t.dataset.ask) { confirmUninstall = t.dataset.ask; render(); return; }
+  if (t.dataset.cancel !== undefined) { confirmUninstall = null; render(); return; }
+  if (t.dataset.uninstall) { confirmUninstall = null; await call("/api/uninstall", {id: t.dataset.uninstall}); return; }
+  if (t.dataset.install !== undefined) { t.disabled = true; await install(CATALOG[t.dataset.install]); return; }
+  if (t.dataset.rmsrc !== undefined) { const s = SOURCES.filter((_, i) => i !== Number(t.dataset.rmsrc)); await call("/api/sources", {sources: s}); return; }
+  if (t.id === "addsrc") {
+    const u = $("#srcurl").value.trim();
+    if (!/^https:\/\//.test(u)) { toast("A source is an https:// address of a catalog.json", true); return; }
+    await call("/api/sources", {sources: [...SOURCES, u]}); return;
+  }
+});
+document.addEventListener("change", async e => {
+  const t = e.target;
+  if (t.dataset.feature) await call("/api/select", {feature: t.dataset.feature, ref: t.checked ? t.dataset.ref : "off"});
+  else if (t.dataset.plugin) await call("/api/plugin", {id: t.dataset.plugin, enabled: t.checked});
+  else if (t.dataset.value && t.type === "checkbox") await call("/api/value", {ref: t.dataset.value, value: t.checked ? 1 : 0});
+  else if (t.dataset.range) await call("/api/value", {ref: t.dataset.range, value: Number(t.value)});
+  else if (t.id === "file" && t.files[0]) await call("/api/install", await t.files[0].text(), true);
+});
+document.addEventListener("input", e => { if (e.target.dataset.range) e.target.nextElementSibling.textContent = e.target.value; });
+document.addEventListener("dragover", e => { const d = e.target.closest && e.target.closest("#drop"); if (d) { e.preventDefault(); d.classList.add("over"); } });
+document.addEventListener("dragleave", e => { const d = e.target.closest && e.target.closest("#drop"); if (d) d.classList.remove("over"); });
+document.addEventListener("drop", async e => {
+  const d = e.target.closest && e.target.closest("#drop"); if (!d) return;
+  e.preventDefault(); d.classList.remove("over");
+  const f = e.dataTransfer.files[0]; if (f) await call("/api/install", await f.text(), true);
+});
+
+call("/api/state");
+</script>
+</body>
+</html>

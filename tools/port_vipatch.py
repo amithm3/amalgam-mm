@@ -67,8 +67,8 @@ def main():
                 fix['patches'].append({'rva': f'{rva:#x}', 'orig': orig, 'new': new})
         fixes.append(fix)
     manifest = {
-        'standard': 1, 'id': 'vi-patch', 'name': 'VI-Patch', 'author': 'ZiZc3', 'license': 'GPL-3.0',
-        'version': 'ported from src/patches.h',
+        'standard': 1, 'id': 'vi-patch', 'name': 'VI-Patch', 'short': 'VI-Patch', 'author': 'ZiZc3', 'license': 'GPL-3.0',
+        'version': sys.argv[3] if len(sys.argv) > 3 else 'main',
         'credits': "ZiZc3 and the researchers VI-Patch credits; used under GPL-3.0 with credit by ZiZc3's "
                    "permission (https://github.com/ZiZc3/VI-Patch/issues/156)",
         'builds': ['01.002.001'], 'fixes': fixes,

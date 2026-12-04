@@ -31,6 +31,14 @@ struct amm_mem {             /* memory a fix needs: placed by the host unless pi
   uint8_t *bytes;           /* resolved contents (size), zero-filled when init is shorter or absent */
 };
 
+struct amm_claim {           /* bytes a fix's service writes itself (computed at runtime): reserved, never written by the host */
+  uint64_t rva;
+  size_t len;
+  char *what;
+  uint8_t *orig;            /* stock bytes when known: checked before launch; NULL for game variables */
+  int rwx;                  /* the service makes these pages executable (e.g. the .eh_frame tail) */
+};
+
 struct amm_setting {
   char *id, *label, *desc;
   enum amm_stype type;
@@ -40,6 +48,7 @@ struct amm_setting {
   long min, max, def, value;/* AMM_RANGE / default / current */
   enum amm_apply apply;
   char *slot;               /* deliver into "<mem>+<off>" as a u32, or NULL */
+  char *service_key;        /* deliver to the fix's service under this name, or NULL */
 };
 
 struct amm_fix {
@@ -47,8 +56,11 @@ struct amm_fix {
   char *id, *feature, *label, *desc;
   enum amm_apply apply;
   int def;                  /* this provider is the default choice for its feature */
-  int npatches, nmems, nsettings, nrequires, nexcludes;
+  int npatches, nmems, nsettings, nrequires, nexcludes, nclaims;
   struct amm_patch *patches;
+  struct amm_claim *claims;
+  char *service_elf, *service_source;   /* a helper process the host starts at launch (frame generation) */
+  int service_ready;                    /* its ELF is in the plugin folder */
   struct amm_mem *mems;
   struct amm_setting *settings;
   char **requires, **excludes;  /* feature IDs */
@@ -56,7 +68,8 @@ struct amm_fix {
 };
 
 struct amm_plugin {
-  char *dir, *id, *name, *author, *license, *version, *credits;
+  char *dir, *id, *name, *short_name, *author, *license, *version, *credits;   /* short_name: picker label */
+  int enabled;              /* settings.json "plugins": {id: {"enabled": false}} turns a whole plugin off */
   int nbuilds, nfixes;
   char **builds;
   struct amm_fix *fixes;
@@ -75,6 +88,7 @@ struct amm_ctx {
   int nbuilds; struct amm_build *builds;
   const struct amm_build *build;   /* the game build in use */
   char **features; int nfeatures;  /* registry: known feature IDs */
+  char **feature_labels, **feature_cats;
 };
 
 /* The game's memory, as the host or a test sees it. Addresses are RVAs (the host adds the base). */
@@ -110,6 +124,17 @@ int amm_providers(const struct amm_ctx *c, const char *feature, struct amm_fix *
 int amm_supports(const struct amm_plugin *p, const struct amm_build *b);
 /* plain hex (spaces allowed) into out; returns the byte count or -1 */
 int amm_hex(const char *h, uint8_t *out, size_t max);
+
+/* The whole state for a UI: build, features with their providers and settings, plugins. malloc'd JSON. */
+char *amm_state_json(const struct amm_ctx *c);
+
+/* Plugin library on disk (dir = the plugins folder). Install validates the manifest text and writes
+ * <dir>/<id>/manifest.json, replacing an older version; uninstall removes the folder. The caller reloads and,
+ * if the reload fails, restores with amm_lib_restore. */
+int amm_lib_install(const char *dir, const char *manifest_text, char *id_out, size_t id_len, char *err);
+int amm_lib_uninstall(const char *dir, const char *id, char *err);
+void amm_lib_restore(const char *dir, const char *id);   /* undo the last install/uninstall of id */
+void amm_lib_commit(const char *dir, const char *id);    /* drop the backup kept for restore */
 
 void amm_free(struct amm_ctx *c);
 

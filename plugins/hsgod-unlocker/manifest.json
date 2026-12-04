@@ -2,19 +2,64 @@
   "standard": 1,
   "id": "hsgod-unlocker",
   "name": "GTA VI FPS Unlocker",
+  "short": "HSgod",
   "author": "HSgod",
   "license": "GPL-3.0",
   "version": "1.32",
-  "credits": "HSgod (https://github.com/HSgod/ps5-fpsunlocker-gta6); the close-game fix follows Eizovoid's lead, as HSgod credits",
-  "builds": ["01.002.001"],
+  "credits": "HSgod (https://github.com/HSgod/ps5-fpsunlocker-gta6; weather_fix as of commit dcf9e1f); the close-game fix follows Eizovoid's lead, as HSgod credits",
+  "builds": [
+    "01.002.001"
+  ],
   "fixes": [
     {
       "id": "weather",
       "feature": "world.weather.dynamic",
-      "label": "Dynamic weather (forecast bypass)",
-      "description": "CWeatherForecast::GetForecastForDate returns 0, so the broken 01.002.001 calendar forecast is skipped and the regional weather cycle runs.",
+      "label": "Dynamic weather",
+      "description": "HSgod's weather_fix: the broken 01.002.001 calendar forecast is skipped (CWeatherForecast::GetForecastForDate returns 0) and the cycle picks from all 181 of the game's weather cycles instead of the region's sunny list. The cycle edit is byte-identical to VI-Patch's Weather fix Classic (VI-Patch 1.4). Console-tested in Amalgam v0.10.4.",
       "apply": "launch",
-      "patches": [ { "rva": "0x53bb0f0", "orig": "554157", "new": "31c0c3" } ]
+      "patches": [
+        {
+          "rva": "0x53bb0f0",
+          "orig": "554157",
+          "new": "31c0c3"
+        },
+        {
+          "rva": "0x14e7421",
+          "orig": "488b74d608488d3cbf",
+          "new": "6bc043660f1f440000"
+        },
+        {
+          "rva": "0x14e742c",
+          "orig": "440fb74cfe10",
+          "new": "41b9b5000000"
+        },
+        {
+          "rva": "0x14e7435",
+          "orig": "41895708",
+          "new": "0f1f4000"
+        },
+        {
+          "rva": "0x14e7439",
+          "orig": "4c8b44fe08",
+          "new": "0f1f440000"
+        },
+        {
+          "rva": "0x14e7445",
+          "orig": "418b0490",
+          "new": "89d06690"
+        },
+        {
+          "rva": "0x14e744d",
+          "orig": "8d42ff",
+          "new": "8d4272"
+        },
+        {
+          "rva": "0x14e749f",
+          "orig": "418b0c90",
+          "new": "89d16690"
+        }
+      ],
+      "default": true
     },
     {
       "id": "close-fix",
@@ -23,7 +68,13 @@
       "description": "Skips the synchronous SAVEDATAA00 / SPACECHECK00.dat probe, so closing the game no longer gives CE-108255-1.",
       "apply": "launch",
       "default": true,
-      "patches": [ { "rva": "0x65742c0", "orig": "488d9d54feffff", "new": "31dbe949040000" } ]
+      "patches": [
+        {
+          "rva": "0x65742c0",
+          "orig": "488d9d54feffff",
+          "new": "31dbe949040000"
+        }
+      ]
     }
   ]
 }

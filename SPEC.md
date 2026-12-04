@@ -102,6 +102,20 @@ else, so a pinned cave and an allocated block can never overlap.
 
 `T` is `<memory>[+offset]` of the same fix, or `game+0x<rva>`.
 
+**Claims (service-written bytes).** A service plugin (section 6) writes bytes the host can't know in advance: code
+with addresses, pool sizes, an import-slot hook. It declares them as `claims`:
+
+```json
+"claims": [ { "rva": "0x852213b", "orig": "e8d070a400", "what": "flip call (frame-gen hook)" },
+            { "rva": "0x9aa87f0", "len": 6400, "what": ".eh_frame tail: frame-gen code", "protect": "rwx" },
+            { "rva": "0xe3be220", "len": 4, "what": "target frame time" } ]
+```
+
+The host reserves every claim like a patch: other fixes and allocations can't overlap it, and a conflict names both
+fixes. Claims with `orig` must hold those stock bytes at launch, or the service is not started. The host never writes
+a claim; the service does. Claims may lie outside the free regions (game variables, import slots), and a fix's own
+ranges may overlap each other.
+
 **4.3 Shared hooks.** A hook point (a function entry, an import slot, a call site) has exactly one owner: the host.
 A fix asks for a callback:
 
@@ -126,10 +140,11 @@ and selected game functions from the hook registry.
 
 ## 6. Service plugins
 
-Some mods need a process of their own (frame generation, a web server). `service.elf` is started by the host and
-talks to it over a local socket: it receives its allocations, settings and game PID, and may only change the game
-through host requests. Amalgam's frame generator becomes a service plugin that owns the `framegen` feature and
-registers on `videoout.flip`.
+Some mods need a process of their own (frame generation, a web server). A fix names it with
+`"service": {"elf": "<file in the plugin folder>", "source": "<url>"}` and declares every byte it writes as claims
+(4.2). The host checks the claims, applies the fix's other patches, then starts the service with its allocations,
+settings (`"deliver": {"service": "<key>"}`) and the game's PID; the service may write only what it claimed. Frame
+generation is the first case: `gk-lsfg/framegen` and `lpz-framegen/framegen` are two providers of `framegen`.
 
 ## 7. Settings: generated, never hand-built
 

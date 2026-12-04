@@ -1,0 +1,3 @@
+{ "select": { "framegen": "lpz-framegen/framegen", "system.close_fix": "lpz-framegen/close-fix", "world.weather.dynamic": "lpz-framegen/weather",
+              "postfx.no_motion_blur": "lpz-framegen/no-motion-blur", "postfx.no_vignette": "lpz-framegen/no-vignette",
+              "graphics.low_shadows": "lpz-framegen/low-shadows", "graphics.low_volumetrics": "lpz-framegen/low-volumetrics" } }

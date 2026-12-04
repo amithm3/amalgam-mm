@@ -23,8 +23,9 @@ static int claim_add(struct claims *cl, uint64_t s, uint64_t e, const struct amm
   cl->v[cl->n++] = (struct claim){s, e, f, what};
   return 0;
 }
-static const struct claim *overlap(const struct claims *cl, uint64_t s, uint64_t e) {
-  for (int i = 0; i < cl->n; i++) if (s < cl->v[i].end && cl->v[i].start < e) return &cl->v[i];
+/* first claim by another fix that overlaps [s, e); a fix's own ranges may overlap (a service area around its cave) */
+static const struct claim *overlap(const struct claims *cl, uint64_t s, uint64_t e, const struct amm_fix *self) {
+  for (int i = 0; i < cl->n; i++) if (cl->v[i].fix != self && s < cl->v[i].end && cl->v[i].start < e) return &cl->v[i];
   return NULL;
 }
 static int in_region(const struct amm_build *B, enum amm_kind k, uint64_t s, uint64_t e) {
@@ -119,9 +120,16 @@ int amm_layout(struct amm_ctx *c, char *err) {
       if (!F->active) continue;
       for (int x = 0; x < F->npatches && !rc; x++) {
         const struct amm_patch *P = &F->patches[x];
-        const struct claim *o = overlap(&cl, P->rva, P->rva + P->len);
+        const struct claim *o = overlap(&cl, P->rva, P->rva + P->len, F);
         if (o) rc = E("conflict: %s and %s both change 0x%llx", fixname(F, a, sizeof a), fixname(o->fix, b, sizeof b), (unsigned long long)(P->rva > o->start ? P->rva : o->start));
         else if (claim_add(&cl, P->rva, P->rva + P->len, F, "patch")) rc = E("out of memory");
+      }
+      for (int x = 0; x < F->nclaims && !rc; x++) {
+        const struct amm_claim *C = &F->claims[x];
+        const struct claim *o = overlap(&cl, C->rva, C->rva + C->len, F);
+        if (o) rc = E("conflict: %s and %s both use 0x%llx (%s)", fixname(F, a, sizeof a), fixname(o->fix, b, sizeof b),
+                      (unsigned long long)(C->rva > o->start ? C->rva : o->start), C->what ? C->what : "claim");
+        else if (claim_add(&cl, C->rva, C->rva + C->len, F, C->what ? C->what : "claim")) rc = E("out of memory");
       }
       for (int x = 0; x < F->nmems && !rc; x++) {
         struct amm_mem *M = &F->mems[x];
@@ -129,7 +137,7 @@ int amm_layout(struct amm_ctx *c, char *err) {
         if (!in_region(B, M->kind, M->at, M->at + M->size))
           rc = E("%s: pinned memory %s at 0x%llx (%zu bytes) is outside the build's free %s regions", fixname(F, a, sizeof a), M->name, (unsigned long long)M->at, M->size, amm_kind_name(M->kind));
         else {
-          const struct claim *o = overlap(&cl, M->at, M->at + M->size);
+          const struct claim *o = overlap(&cl, M->at, M->at + M->size, F);
           if (o) rc = E("conflict: %s and %s both use memory at 0x%llx", fixname(F, a, sizeof a), fixname(o->fix, b, sizeof b), (unsigned long long)(M->at > o->start ? M->at : o->start));
           else if (claim_add(&cl, M->at, M->at + M->size, F, M->name)) rc = E("out of memory");
         }
@@ -149,7 +157,7 @@ int amm_layout(struct amm_ctx *c, char *err) {
           if (R->kind != M->kind) continue;
           uint64_t s = (R->start + M->align - 1) & ~(uint64_t)(M->align - 1);
           while (s + M->size <= R->end) {
-            const struct claim *o = overlap(&cl, s, s + M->size);
+            const struct claim *o = overlap(&cl, s, s + M->size, NULL);
             if (!o) { M->at = s; placed = 1; break; }
             s = (o->end + M->align - 1) & ~(uint64_t)(M->align - 1);
           }

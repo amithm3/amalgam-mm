@@ -2,9 +2,10 @@
   "standard": 1,
   "id": "vi-patch",
   "name": "VI-Patch",
+  "short": "VI-Patch",
   "author": "ZiZc3",
   "license": "GPL-3.0",
-  "version": "ported from src/patches.h",
+  "version": "main 2026-12-04",
   "credits": "ZiZc3 and the researchers VI-Patch credits; used under GPL-3.0 with credit by ZiZc3's permission (https://github.com/ZiZc3/VI-Patch/issues/156)",
   "builds": [
     "01.002.001"

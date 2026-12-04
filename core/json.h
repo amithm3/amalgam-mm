@@ -20,3 +20,12 @@ void json_free(struct json *j);
 struct json *json_get(const struct json *obj, const char *key);   /* object member or NULL */
 const char *json_str(const struct json *obj, const char *key);    /* string member or NULL */
 int json_count(const struct json *arr);
+
+/* building and writing (settings.json, API replies) */
+struct json *json_new(enum json_type t);
+struct json *json_new_str(const char *s);
+struct json *json_new_num(double v);
+struct json *json_set(struct json *obj, const char *key, struct json *v);   /* replaces an existing member; returns v */
+struct json *json_obj(struct json *obj, const char *key);                   /* member object, created when missing */
+void json_del(struct json *obj, const char *key);
+char *json_dump(const struct json *j);                                      /* malloc'd text */

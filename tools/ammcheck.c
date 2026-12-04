@@ -119,6 +119,7 @@ int main(int argc, char **argv) {
       struct amm_fix *F = &c.plugins[i].fixes[k];
       if (!F->active) continue;
       printf("  %s/%s: %d patch%s, %s", F->plugin->id, F->id, F->npatches, F->npatches == 1 ? "" : "es", amm_apply_name(F->apply));
+      if (F->service_elf) printf("; service %s%s, %d claims", F->service_elf, F->service_ready ? "" : " (not installed)", F->nclaims);
       for (int m = 0; m < F->nmems; m++) printf("; %s %s %zu B at 0x%llx%s", F->mems[m].name, amm_kind_name(F->mems[m].kind), F->mems[m].size, (unsigned long long)F->mems[m].at, F->mems[m].pinned ? " (pinned)" : "");
       if (image) { int st = amm_fix_state(F, &io); printf("; in image: %s", st == 1 ? "applied" : st == 0 ? "stock" : "NEITHER stock nor applied"); }
       printf("\n");
@@ -127,11 +128,11 @@ int main(int argc, char **argv) {
     if (!image) { snprintf(err, sizeof err, "--apply needs -i image"); goto out; }
     if (amm_apply(&c, &io, err)) goto out;
     for (int i = 0; i < c.nplugins; i++) for (int k = 0; k < c.plugins[i].nfixes; k++)
-      if (c.plugins[i].fixes[k].active && amm_fix_state(&c.plugins[i].fixes[k], &io) != 1) { snprintf(err, sizeof err, "%s/%s not applied after apply", c.plugins[i].id, c.plugins[i].fixes[k].id); goto out; }
+      if (c.plugins[i].fixes[k].active && (c.plugins[i].fixes[k].npatches || c.plugins[i].fixes[k].nmems) && amm_fix_state(&c.plugins[i].fixes[k], &io) != 1) { snprintf(err, sizeof err, "%s/%s not applied after apply", c.plugins[i].id, c.plugins[i].fixes[k].id); goto out; }
     printf("apply: %d writes, every active fix verified\n", im.n);
     if (amm_revert(&c, &io, err)) goto out;
     for (int i = 0; i < c.nplugins; i++) for (int k = 0; k < c.plugins[i].nfixes; k++)
-      if (c.plugins[i].fixes[k].active && amm_fix_state(&c.plugins[i].fixes[k], &io) == 1) { snprintf(err, sizeof err, "%s/%s still applied after revert", c.plugins[i].id, c.plugins[i].fixes[k].id); goto out; }
+      if (c.plugins[i].fixes[k].active && (c.plugins[i].fixes[k].npatches || c.plugins[i].fixes[k].nmems) && amm_fix_state(&c.plugins[i].fixes[k], &io) == 1) { snprintf(err, sizeof err, "%s/%s still applied after revert", c.plugins[i].id, c.plugins[i].fixes[k].id); goto out; }
     printf("revert: every active fix back to stock\n");
   }
   rc = 0;

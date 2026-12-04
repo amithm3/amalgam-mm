@@ -47,6 +47,14 @@ int amm_fix_state(const struct amm_fix *F, const struct amm_mem_io *io) {
     if (!M->bytes || memcmp(buf, M->bytes, M->size)) done = 0;
     free(buf);
   }
+  if (!F->npatches && !F->nmems) {   /* service-only fix: the host can only say whether its claims are still stock */
+    for (int i = 0; i < F->nclaims; i++) {
+      const struct amm_claim *C = &F->claims[i]; uint8_t buf[4096];
+      if (!C->orig) continue;
+      if (C->len > sizeof buf || io->read(io->user, C->rva, buf, C->len) || memcmp(buf, C->orig, C->len)) return -1;
+    }
+    return 0;
+  }
   if (!F->npatches) return done ? 1 : 0;   /* memory-only fix: "stock" means not ours yet */
   return done ? 1 : orig ? 0 : -1;
 }
@@ -74,6 +82,13 @@ int amm_apply(struct amm_ctx *c, const struct amm_mem_io *io, char *err) {
     for (int k = 0; k < c->plugins[i].nfixes; k++) {
       const struct amm_fix *F = &c->plugins[i].fixes[k];
       if (!F->active) continue;
+      for (int x = 0; x < F->nclaims; x++) {   /* the service will write these: they must be stock at launch */
+        const struct amm_claim *C = &F->claims[x]; uint8_t buf[4096];
+        if (!C->orig) continue;
+        if (C->len > sizeof buf || io->read(io->user, C->rva, buf, C->len) || memcmp(buf, C->orig, C->len))
+          return E("%s/%s (%s): 0x%llx (%s) is not the game's stock code; another tool changed it, so the service would not be safe; nothing written",
+                   F->plugin->id, F->id, F->label, (unsigned long long)C->rva, C->what ? C->what : "claim");
+      }
       int st = amm_fix_state(F, io);
       if (st == 1) continue;
       for (int x = 0; x < F->npatches; x++) {

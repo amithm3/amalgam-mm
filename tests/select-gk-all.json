@@ -1,0 +1,4 @@
+{ "select": { "framegen": "gk-lsfg/framegen", "system.close_fix": "gk-lsfg/close-fix", "world.weather.dynamic": "gk-lsfg/weather",
+              "postfx.no_motion_blur": "gk-lsfg/no-motion-blur", "graphics.low_shadows": "gk-lsfg/low-shadows",
+              "graphics.low_volumetrics": "gk-lsfg/low-volumetrics", "graphics.low_reflections": "gk-lsfg/low-reflections",
+              "graphics.low_bvh": "gk-lsfg/low-bvh" } }

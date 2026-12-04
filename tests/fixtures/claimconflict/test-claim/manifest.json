@@ -1,0 +1,5 @@
+{ "standard": 1, "id": "test-claim", "name": "Writes inside gk's frame-gen code area", "author": "tests", "license": "GPL-3.0",
+  "builds": ["01.002.001"],
+  "fixes": [ { "id": "cave", "feature": "camera.freecam", "label": "Cave in the frame-gen area", "apply": "launch", "default": true,
+               "memory": [ { "name": "cave", "kind": "code", "size": 64, "at": "0x8f6b000" } ],
+               "patches": [ { "rva": "0x1000", "orig": "48", "new": "90" } ] } ] }

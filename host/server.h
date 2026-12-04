@@ -1,0 +1,17 @@
+/* The manager's HTTP server: the UI page and a JSON API over the plugin library and settings.
+ * Portable POSIX sockets: the same code serves the PS5 host and the desktop preview (tools/ammserve). */
+#pragma once
+#include "../core/amm.h"
+
+struct amm_server {
+  const char *registry, *plugins, *settings, *build;   /* paths, and the game build to use */
+  struct amm_ctx ctx;
+  char error[AMM_ERR];      /* why the current setup can't be applied, or "" */
+  int loaded;               /* ctx holds a full load (registry + plugins) */
+  int (*on_change)(struct amm_server *s, char *err);   /* host hook: apply a changed selection to a running game */
+};
+
+/* (Re)loads everything; s->error says what is wrong, if anything. 0 when the setup can be applied. */
+int amm_server_reload(struct amm_server *s);
+/* Serves forever on port (bind_any: every interface, else 127.0.0.1). */
+int amm_server_run(struct amm_server *s, int port, int bind_any);
