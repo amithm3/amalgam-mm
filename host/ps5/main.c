@@ -226,7 +226,7 @@ static void snap_take(const struct amm_fix *F) {   /* only fixes with placed mem
 /* Fixes that need memory the manager places are applied once the game has finished loading, not at launch: data
  * placed in the read-only tail at launch was overwritten during loading (console, 2026-12-04: Amalgam's dark-edge
  * constants, which dulled the image), while the same fix applied in gameplay stayed intact. */
-#define DEFER_MS 60000
+#define DEFER_MS 3000   /* let gameplay begin, then start trying to grab the pool (retried each tick for a free window) */
 static char g_deferred[16][160];
 static int g_ndeferred;
 static struct timespec g_launch_ts;
@@ -242,8 +242,10 @@ static int deferrable(const struct amm_fix *F) {
  * stays off for the rest of the session, and the overwritten range is recorded in avoid.json so the allocator never
  * places plugin data there again. */
 #define AVOID_PATH DIR_DATA "/avoid.json"
-#define XMEM_SIZE 0x10000            /* executable space mapped into the game when its own slack is full */
-#define XMEM_OK_PATH DIR_DATA "/xmem-ok"   /* written once the map+execute self-test passes on this console */
+#define XMEM_SIZE 0x40000ULL         /* 256 KB: the near DirectMemory pool size (fit-check, placeholder, and real alloc) */
+#define XMEM_RVA 0x3fc00000ULL       /* rva of near VA 0x40000000: the pool the layout places overflow caves in (clear of gk's 0x20000000 frame pool) */
+#define XMEM_SCRATCH_RVA 0x8f69300ULL  /* reserved slack slot below every gk claim (stock-safe) for the allocator cave */
+#define XMEM_SCRATCH_LEN 0x200ULL
 static char g_tripped[16][160];   /* fixes switched off by the watchdog this session */
 static int g_ntripped;
 static void avoid_load(struct amm_server *s) {
@@ -425,15 +427,41 @@ static void engine_tick(void) {
   engine_report(rc, msg);
 }
 
-/* from the watcher loop: the fixes held back at launch, once the game has loaded */
+/* From the watcher loop: once the game is in gameplay, allocate the near DirectMemory pool and apply the caves held
+ * back at launch into it. The pool allocator (a one-shot in-game cave, host/ps5/xmem.c) needs the game RUNNING and a
+ * free direct-memory window, so this is tried each tick until it succeeds -- then the deferred caves are written and
+ * the game is briefly paused only for that batch. The pool is near (rel32 range), executes, survives the anti-tamper
+ * scan and does not collide with the heap; it persists for the session. */
+static int g_xmem_done;         /* the session's one DirectMemory pool allocation */
 static void apply_deferred(void) {
   if (!g_ndeferred) return;
   struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
   long ms = (now.tv_sec - g_launch_ts.tv_sec) * 1000L + (now.tv_nsec - g_launch_ts.tv_nsec) / 1000000L;
   if (ms < DEFER_MS) return;
+  pthread_mutex_lock(&g_lock); pid_t pid = g_pid; pthread_mutex_unlock(&g_lock);
+  if (pid <= 0) return;
   amm_server_lock(&g_srv);
+
+  /* Harvest the pool the launch-installed cave mapped by itself (no game-code change here -- just read its VA and flip
+     it executable). Until it has run (needs a gameplay frame with free direct memory), retry next tick. On success,
+     re-lay-out the server ctx onto the real pool: same near placeholder address, so the deferred caves keep their
+     addresses. */
+  if (!g_xmem_done) {
+    struct amm_region xr; char msg[200] = "";
+    if (!xmem_harvest(pid, &xr, msg, sizeof msg)) { amm_server_unlock(&g_srv); return; }
+    g_xmem_done = 1;
+    g_srv.ctx.nextra = 0; g_srv.ctx.extra[g_srv.ctx.nextra++] = xr;
+    char e[AMM_ERR] = "";
+    if (amm_layout(&g_srv.ctx, e)) { logf_("extra memory: layout onto the pool failed: %s", e); amm_server_unlock(&g_srv); return; }
+    logf_("%s", msg);
+  }
+
   pthread_mutex_lock(&g_lock);
-  pid_t pid = g_pid; struct amm_mem_io io = {&pid, io_read, io_write};
+  struct amm_mem_io io = {&pid, io_read, io_write};
+  /* One SIGSTOP for the batch: write the caves into the pool with no window where a hook is live before its cave is
+     in place. The pool is already R-W-X (xmem_harvest flipped it), so no page-protection flip is needed afterwards. */
+  int paused = pid > 0 && !kill(pid, SIGSTOP);
+  if (paused) usleep(2000);
   for (int d = 0; d < g_ndeferred && pid > 0; d++)
     for (int i = 0; i < g_srv.ctx.nplugins; i++) for (int k = 0; k < g_srv.ctx.plugins[i].nfixes; k++) {
       struct amm_fix *F = &g_srv.ctx.plugins[i].fixes[k]; char ref[160];
@@ -441,36 +469,16 @@ static void apply_deferred(void) {
       if (strcmp(ref, g_deferred[d]) || !F->active || tripped(ref)) continue;   /* switched off meanwhile: nothing to do */
       char e[AMM_ERR] = ""; const char *label = F->label;
       for (int f = 0; f < g_srv.ctx.nfeatures; f++) if (!strcmp(g_srv.ctx.features[f], F->feature)) label = g_srv.ctx.feature_labels[f];
-      int paused = F->apply == AMM_PAUSED && !kill(pid, SIGSTOP);
-      if (paused) usleep(2000);
       int r = amm_fix_apply(F, &io, e);
-      if (paused) kill(pid, SIGCONT);
       if (r) { logf_("after loading: %s", e); pend(label, F->plugin->short_name, R_FAILED, reason_of(e));
                char ev[240]; snprintf(ev, sizeof ev, "%s: could not switch to %s after loading: %s", label, F->plugin->short_name, reason_of(e)); amm_server_event(&g_srv, AMM_EV_ERROR, ev); }
       else { snap_take(F); logf_("after loading: %s on", ref); pend(label, F->plugin->short_name, R_NOW, NULL);
              char ev[240]; snprintf(ev, sizeof ev, "%s: %s, applied once the game had loaded", label, F->plugin->short_name); amm_server_event(&g_srv, AMM_EV_INFO, ev); }
     }
+  if (paused) kill(pid, SIGCONT);
   g_ndeferred = 0;
   pthread_mutex_unlock(&g_lock);
   amm_server_unlock(&g_srv);
-}
-
-/* One-shot exec-memory self-test at the deferred window (the game has loaded: the moment proven safe at the pause
- * menu, unlike early startup which faulted). Gated by the flag file so a launch never does it unless asked. Proves
- * the console and this timing before the real allocation relies on it. */
-static int g_xmem_tested;
-static void xmem_deferred_test(void) {
-  if (g_xmem_tested || access(DIR_DATA "/xmem-test", F_OK)) return;
-  struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
-  long ms = (now.tv_sec - g_launch_ts.tv_sec) * 1000L + (now.tv_nsec - g_launch_ts.tv_nsec) / 1000000L;
-  if (ms < DEFER_MS) return;
-  pthread_mutex_lock(&g_lock); pid_t pid = g_pid; pthread_mutex_unlock(&g_lock);
-  if (pid <= 0) return;
-  g_xmem_tested = 1;
-  char msg[160] = ""; int ok = xmem_selftest(pid, XMEM_SIZE, msg, sizeof msg);
-  logf_("deferred %s", msg[0] ? msg : "extra-memory self-test: no result");
-  amm_server_event(&g_srv, ok ? AMM_EV_INFO : AMM_EV_ERROR, msg);
-  if (ok && !g_srv.xmem_proven) { g_srv.xmem_proven = 1; FILE *mk = fopen(XMEM_OK_PATH, "w"); if (mk) fclose(mk); }
 }
 
 /* from the watcher loop: one notification for the changes of the last moments */
@@ -527,49 +535,62 @@ static void patch_launch(pid_t pid) {
     usleep(1000);
   }
   if (!mapped) { logf_("game %d: code never mapped; nothing applied", pid); return; }
-  /* Load and lay out while the game still runs (these only read it). Pausing comes just before we write, below:
-   * that keeps the one ptrace step (extra executable memory, if the loadout needs it) off a paused game. */
+  /* Pause the game once (a plain SIGSTOP, as the manager always has -- this is not ptrace and does not freeze it),
+   * then do everything while it is stopped: load, lay out, claim extra executable memory if the loadout needs it,
+   * and apply. Scanning and writing the extra window while the game is paused means it cannot change under us. */
+  if (kill(pid, SIGSTOP)) { logf_("game %d: could not pause it; nothing applied", pid); return; }
+  usleep(1000);
   struct amm_ctx c = {0}; char err[AMM_ERR] = ""; int n = 0, rc;
   rc = amm_load_registry(&c, DIR_DATA "/registry", err) || amm_load_plugins(&c, DIR_DATA "/plugins", err) ||
        amm_detect_build(&c, &io, err) || amm_resolve(&c, DIR_DATA "/settings.json", err);
   if (!rc) {
     for (int a = 0; a < g_srv.navoid && a < 32; a++) { c.avoid[a].start = g_srv.avoid[a].start; c.avoid[a].end = g_srv.avoid[a].end; }
     c.navoid = g_srv.navoid < 32 ? g_srv.navoid : 32;
+    /* Extra executable cave space beyond the ~11.5 KB .text slack: the near DirectMemory pool the host maps at
+     * gameplay (host/ps5/xmem.c). At launch the pool is not mapped yet, so lay out against a placeholder of the same
+     * near address and size; its caves are deferred and written once the real pool exists (same addresses). A near,
+     * rel32-range pool means ordinary caves run there unchanged. */
+    { c.nextra = 0; c.extra[c.nextra++] = (struct amm_region){AMM_CODE, XMEM_RVA, XMEM_RVA + XMEM_SIZE, NULL}; }
     rc = amm_layout(&c, err);
-    int need = rc && c.out_of_space;   /* the game's own slack is full */
-    /* Map executable memory into the game when a loadout needs it. DISABLED at this early launch point: hijacking the
-     * game's main thread to call mmap while it is still starting up faults the game. The allocation must happen once
-     * the game has loaded (redesign pending); until then the manager uses the game's own slack only, as before. */
-    int xmem_launch = access(DIR_DATA "/xmem-at-launch", F_OK) == 0;   /* off unless this flag is created for a test */
-    if (xmem_launch && (need || !g_srv.xmem_proven) && c.nextra == 0) {
-      struct amm_region xr; char xmsg[160] = "";
-      int got = xmem_alloc(pid, XMEM_SIZE, &xr, xmsg, sizeof xmsg);
-      if (xmsg[0]) logf_("%s", xmsg);
-      if (got) {
-        c.extra[c.nextra++] = xr;
-        if (need) { err[0] = 0; rc = amm_layout(&c, err); }   /* now it fits */
-        if (!g_srv.xmem_proven) { g_srv.xmem_proven = 1; FILE *mk = fopen(XMEM_OK_PATH, "w"); if (mk) fclose(mk); }
-        amm_server_event(&g_srv, AMM_EV_INFO, xmsg);
+    /* Graceful degradation fallback: if it still overflows (more selected than slack + pool holds), drop smallest. */
+    while (rc && c.out_of_space) {
+      struct amm_fix *drop = NULL; size_t small = (size_t)-1;
+      for (int i = 0; i < c.nplugins; i++) for (int k = 0; k < c.plugins[i].nfixes; k++) {
+        struct amm_fix *F = &c.plugins[i].fixes[k];
+        if (!F->active || (F->service_elf && strcmp(F->service_elf, "builtin"))) continue;
+        size_t csz = 0; for (int x = 0; x < F->nmems; x++) if (F->mems[x].kind == AMM_CODE) csz += F->mems[x].size;
+        if (csz && csz < small) { small = csz; drop = F; }
       }
-      /* if it was needed and we could not get it, rc stays failed and the "doesn't fit" error is reported as before */
+      if (!drop) break;
+      char m[220]; const char *lbl = drop->label;
+      for (int f = 0; f < c.nfeatures; f++) if (!strcmp(c.features[f], drop->feature)) lbl = c.feature_labels[f];
+      snprintf(m, sizeof m, "%s (%s) left off this launch: not enough code space for everything selected; turn another fix off to make room for it", lbl, drop->plugin->short_name);
+      logf_("%s", m); amm_server_event(&g_srv, AMM_EV_LATER, m);
+      drop->active = 0; err[0] = 0; rc = amm_layout(&c, err);
     }
-  }
-  if (!rc) {   /* everything fits: now pause the game to write */
-    if (kill(pid, SIGSTOP)) { rc = -1; snprintf(err, sizeof err, "could not pause the game"); }
-    else usleep(1000);
   }
   pthread_mutex_lock(&g_lock); g_ndeferred = 0; pthread_mutex_unlock(&g_lock);
   if (!rc) {   /* hold back fixes with placed memory until the game has loaded */
     for (int i = 0; i < c.nplugins; i++) for (int k = 0; k < c.plugins[i].nfixes; k++) {
       struct amm_fix *F = &c.plugins[i].fixes[k];
       if (F->active && F->service_elf && strcmp(F->service_elf, "builtin")) { F->active = 0; continue; }   /* the engine's own */
-      if (F->active && deferrable(F) && g_ndeferred < 16) {
+      /* A fix with a cave in the DirectMemory pool (rva >= XMEM_RVA) can only be applied once the pool is mapped,
+       * which happens in gameplay (the allocator cave needs the pad hook live). Deferred apply writes it then. */
+      int has_extra = 0; for (int x = 0; x < F->nmems; x++) if (F->mems[x].at >= XMEM_RVA) has_extra = 1;
+      if (F->active && (deferrable(F) || has_extra) && g_ndeferred < 16) {
         snprintf(g_deferred[g_ndeferred++], sizeof g_deferred[0], "%s/%s", F->plugin->id, F->id);
         F->active = 0;
       }
     }
     clock_gettime(CLOCK_MONOTONIC, &g_launch_ts);
     rc = amm_apply(&c, &io, err);
+  }
+  /* If any caves were deferred into the DirectMemory pool, install the allocator cave NOW, while the game is paused
+   * and the mods (incl. freecam's H_PAD hook) are already applied: it chains into H_PAD and maps the pool on the first
+   * gameplay frame, so the pad code path is never changed during gameplay -- which is what lets gk's FG coexist. */
+  if (!rc && g_ndeferred > 0) {
+    char xm[200] = ""; if (!xmem_install(pid, xm, sizeof xm)) amm_server_event(&g_srv, AMM_EV_ERROR, xm);
+    logf_("%s", xm);
   }
   for (int i = 0; i < c.nplugins; i++) for (int k = 0; k < c.plugins[i].nfixes; k++)
     if (c.plugins[i].fixes[k].active && (!c.plugins[i].fixes[k].service_elf || !strcmp(c.plugins[i].fixes[k].service_elf, "builtin"))) n++;
@@ -578,6 +599,8 @@ static void patch_launch(pid_t pid) {
     const struct amm_fix *F = &c.plugins[i].fixes[k];
     if (F->active && !strcmp(F->feature, "manager.settings_tab")) tab_rows = tab_install(&c, &io, tab_err);
   }
+  /* The overflow caves (in the near DirectMemory pool) are applied in the deferred pass: the pool is mapped from the
+   * game's own allocator once it is in gameplay, so there is nothing to write here yet. */
   kill(pid, SIGCONT);
   if (tab_rows > 0) {
     logf_("game %d: Mods tab installed in Settings (%d rows)", pid, tab_rows); tab_save(DIR_DATA "/tab_rows.bin", pid);
@@ -630,8 +653,8 @@ int main(void) {
   avoid_load(&g_srv);
   if (g_srv.navoid) logf_("%d unsafe memory range%s learned earlier: not used for plugins", g_srv.navoid, g_srv.navoid == 1 ? "" : "s");
   g_srv.xmem_size = XMEM_SIZE;
-  g_srv.xmem_proven = access(XMEM_OK_PATH, F_OK) == 0;   /* a past launch proved extra executable memory works here */
-  if (g_srv.xmem_proven) logf_("extra executable memory is available on this console: big loadouts can be selected");
+  g_srv.xmem_proven = 1;   /* extra cave space is a near DirectMemory pool mapped from the game's allocator at gameplay */
+  logf_("extra code space available (%lu KB near DirectMemory pool): big loadouts (frame gen + several big mods) can be selected", (unsigned long)(XMEM_SIZE / 1024));
   snprintf(g_srv.game, sizeof g_srv.game, "Waiting for GTA VI");
   if (amm_server_reload(&g_srv)) logf_("setup: %s", g_srv.error);
   for (int i = 0; i < g_srv.ctx.nplugins; i++) for (int k = 0; k < g_srv.ctx.plugins[i].nfixes; k++) choice_changed(&g_srv.ctx.plugins[i].fixes[k]);
@@ -659,7 +682,6 @@ int main(void) {
     pid_t pid = find_game();
     if (pid > 0 && pid != last) { last = pid; logf_("game %d started", pid); patch_launch(pid); }
     apply_deferred();
-    xmem_deferred_test();
     engine_tick();
     if (pid > 0) watchdog();
     notify_pending();
@@ -681,9 +703,8 @@ int main(void) {
     if (pid <= 0 && last) {
       tab_forget();
       pthread_mutex_lock(&g_lock); g_ndeferred = 0; g_ntripped = 0; pthread_mutex_unlock(&g_lock);
-      g_xmem_tested = 0;
       pthread_mutex_lock(&g_lock); g_pid = 0; snprintf(g_srv.game, sizeof g_srv.game, "Waiting for GTA VI"); pthread_mutex_unlock(&g_lock);
-      logf_("game %d closed", last); last = 0;
+      logf_("game %d closed", last); last = 0; g_xmem_done = 0;
     }
     usleep(pid > 0 ? (tab_probe ? 50000 : 500000) : 2000);
   }

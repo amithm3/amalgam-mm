@@ -8,8 +8,16 @@
 
 #define E(...) (snprintf(err, AMM_ERR, __VA_ARGS__), -1)
 #define AMM_BASE 0x400000ULL   /* GTA VI's eboot loads at a fixed base */
+#define AMM_FAR_RVA 0x80000000ULL  /* an RVA at/above this is beyond rel32 of the code: reach it through a thunk */
 
 int amm_hex(const char *h, uint8_t *out, size_t max);
+
+static int is_far(uint64_t rva) { return rva >= AMM_FAR_RVA; }
+/* the slack trampoline that reaches a far target, or 0 if none has been reserved yet */
+static uint64_t thunk_for(const struct amm_ctx *c, uint64_t target) {
+  for (int i = 0; i < c->nthunks; i++) if (c->thunks[i].target == target) return c->thunks[i].at;
+  return 0;
+}
 
 struct claim { uint64_t start, end; const struct amm_fix *fix; const char *what; const struct amm_patch *patch; };
 struct claims { struct claim *v; int n, cap; };
@@ -58,7 +66,7 @@ static const struct amm_setting *setting(const struct amm_fix *F, const char *t,
  *   {u8:S} {u32:S}  the current value of this fix's setting S
  *   {pick:S|v=hex;v=hex;...}  the bytes listed for S's current value (e.g. a float scale per resolution)
  * T is "<memory>[+offset]" of the same fix or "game+0x<rva>". */
-static int resolve(const struct amm_fix *F, const char *tmpl, uint64_t at, uint8_t *out, size_t max, char *err, const char *what) {
+static int resolve(const struct amm_ctx *c, const struct amm_fix *F, const char *tmpl, uint64_t at, uint8_t *out, size_t max, char *err, const char *what) {
   size_t n = 0; const char *p = tmpl;
   while (*p) {
     if (*p == ' ') { p++; continue; }
@@ -73,6 +81,11 @@ static int resolve(const struct amm_fix *F, const char *tmpl, uint64_t at, uint8
         if (comma) { tl = (size_t)(comma - arg); extra = strtol(comma + 1, NULL, 0); if (extra < 0 || extra > 15) return E("%s/%s: %s: bad rel32 tail", F->plugin->id, F->id, what); }
         uint64_t t;
         if (target(F, arg, tl, &t)) return E("%s/%s: %s: unknown target in {rel32:%.*s}", F->plugin->id, F->id, what, (int)al, arg);
+        if (is_far(t)) {   /* cave landed in a far region: jump to its slack trampoline, which abs-jumps the rest */
+          uint64_t th = thunk_for(c, t);
+          if (!th) return E("%s/%s: %s: far target 0x%llx has no trampoline", F->plugin->id, F->id, what, (unsigned long long)t);
+          t = th;
+        }
         if (n + 4 > max) return E("%s/%s: %s: too long", F->plugin->id, F->id, what);
         int64_t rel = (int64_t)t - (int64_t)(at + n + 4 + (uint64_t)extra);
         if (rel < INT32_MIN || rel > INT32_MAX) return E("%s/%s: %s: rel32 out of range", F->plugin->id, F->id, what);
@@ -166,9 +179,10 @@ int amm_layout(struct amm_ctx *c, char *err) {
   char a[200], b[200];
   /* the build's fixed slack, plus any extra regions the host mapped into the game this launch */
   c->out_of_space = 0;
-  struct amm_region REG[32]; int NR = 0;
-  for (int i = 0; i < B->nregions && NR < 32; i++) REG[NR++] = B->regions[i];
-  for (int i = 0; i < c->nextra && NR < 32; i++) REG[NR++] = c->extra[i];
+  c->nthunks = 0;
+  struct amm_region REG[32]; int RF[32]; int NR = 0;   /* RF[r]: region is "far" (beyond rel32: caves there need a thunk) */
+  for (int i = 0; i < B->nregions && NR < 32; i++) { REG[NR] = B->regions[i]; RF[NR] = is_far(REG[NR].start); NR++; }
+  for (int i = 0; i < c->nextra && NR < 32; i++) { REG[NR] = c->extra[i]; RF[NR] = is_far(REG[NR].start); NR++; }
 
   /* 1. fixed claims: patches and pinned memory */
   for (int i = 0; i < c->nplugins && !rc; i++)
@@ -209,18 +223,38 @@ int amm_layout(struct amm_ctx *c, char *err) {
   /* ranges learned to be unsafe on this console: never handed out */
   for (int a2 = 0; a2 < c->navoid && !rc; a2++)
     if (claim_add(&cl, c->avoid[a2].start, c->avoid[a2].end, NULL, "unsafe (overwritten at runtime)")) rc = E("out of memory");
-  /* 2. place requested memory: first fit, largest alignment first is not needed at these sizes */
-  for (int i = 0; i < c->nplugins && !rc; i++)
-    for (int k = 0; k < c->plugins[i].nfixes && !rc; k++) {
+  /* 2. place requested memory. Largest blocks first (best-fit-ish): the game's slack is fragmented by fixed claims,
+   *    so placing big caves before small ones keeps a small cave from splitting a gap a big one then needs. */
+  struct place { struct amm_fix *F; struct amm_mem *M; };
+  struct place *PL = NULL; int npl = 0, cappl = 0;
+  for (int i = 0; i < c->nplugins; i++)
+    for (int k = 0; k < c->plugins[i].nfixes; k++) {
       struct amm_fix *F = &c->plugins[i].fixes[k];
       if (!F->active) continue;
-      for (int x = 0; x < F->nmems && !rc; x++) {
-        struct amm_mem *M = &F->mems[x];
-        if (M->pinned) continue;
+      for (int x = 0; x < F->nmems; x++) {
+        if (F->mems[x].pinned) continue;
+        if (npl == cappl) { cappl = cappl ? cappl * 2 : 64; struct place *np = realloc(PL, (size_t)cappl * sizeof *np); if (!np) { free(PL); return E("out of memory"); } PL = np; }
+        PL[npl].F = F; PL[npl].M = &F->mems[x]; npl++;
+      }
+    }
+  for (int a2 = 0; a2 < npl; a2++)   /* sort by size, descending (insertion sort; npl is small) */
+    for (int b2 = a2; b2 > 0 && PL[b2].M->size > PL[b2 - 1].M->size; b2--) {
+      struct place t = PL[b2]; PL[b2] = PL[b2 - 1]; PL[b2 - 1] = t;
+    }
+  for (int pi = 0; pi < npl && !rc; pi++) {
+    {
+      struct amm_fix *F = PL[pi].F; struct amm_mem *M = PL[pi].M;
+      {
         int placed = 0;
+        /* A far region holds only position-independent (far) code -- an ordinary cave's own rel32s would break there.
+         * A far/PIC cave prefers the far pool (pass 0) to conserve the scarce slack, else falls back to the slack
+         * (pass 1); an ordinary cave uses only near regions. Within a pass, slack regions come first (first-fit). */
+        for (int pass = 0; pass < 2 && !placed; pass++)
         for (int r = 0; r < NR && !placed; r++) {
           const struct amm_region *R = &REG[r];
           if (R->kind != M->kind) continue;
+          if (M->far) { if (pass == 0 ? !RF[r] : RF[r]) continue; }   /* far mem: far regions first, then near */
+          else if (RF[r]) continue;                                   /* ordinary mem: never a far region */
           uint64_t s = (R->start + M->align - 1) & ~(uint64_t)(M->align - 1);
           while (s + M->size <= R->end) {
             const struct claim *o = overlap(&cl, s, s + M->size, NULL);
@@ -257,6 +291,41 @@ int amm_layout(struct amm_ctx *c, char *err) {
         else if (claim_add(&cl, M->at, M->at + M->size, F, M->name)) rc = E("out of memory");
       }
     }
+  }
+  free(PL);
+  /* 2b. trampolines: any hook whose {rel32:T} target landed in a far region needs a 12-byte thunk in the slack
+   *     (one per distinct far target). The hook's rel32 then reaches the thunk, which abs-jumps to the far cave. */
+  for (int i = 0; i < c->nplugins && !rc; i++)
+    for (int k = 0; k < c->plugins[i].nfixes && !rc; k++) {
+      struct amm_fix *F = &c->plugins[i].fixes[k];
+      if (!F->active) continue;
+      for (int x = 0; x < F->npatches && !rc; x++) {
+        const char *p = F->patches[x].tmpl;
+        while ((p = strstr(p, "{rel32:"))) {
+          const char *arg = p + 7, *close = strchr(arg, '}');
+          if (!close) break;
+          const char *comma = memchr(arg, ',', (size_t)(close - arg));
+          size_t tl = (size_t)((comma ? comma : close) - arg);
+          uint64_t t;
+          if (!target(F, arg, tl, &t) && is_far(t) && !thunk_for(c, t)) {
+            if (c->nthunks >= (int)(sizeof c->thunks / sizeof c->thunks[0])) { rc = E("too many far trampolines needed"); break; }
+            int placed = 0;
+            for (int r = 0; r < NR && !placed; r++) {   /* reserve 12 bytes in a near code region (slack) */
+              if (REG[r].kind != AMM_CODE || RF[r]) continue;
+              uint64_t s = REG[r].start;
+              while (s + AMM_THUNK_LEN <= REG[r].end) {
+                const struct claim *o = overlap(&cl, s, s + AMM_THUNK_LEN, NULL);
+                if (!o) { c->thunks[c->nthunks++] = (struct amm_thunk){t, s}; placed = 1; break; }
+                s = o->end;
+              }
+            }
+            if (!placed) { c->out_of_space = 1; rc = E("%s: no slack left for a %d-byte trampoline to reach the far cave pool", fixname(F, a, sizeof a), AMM_THUNK_LEN); }
+            else if (claim_add(&cl, c->thunks[c->nthunks - 1].at, c->thunks[c->nthunks - 1].at + AMM_THUNK_LEN, F, "trampoline")) rc = E("out of memory");
+          }
+          p = close + 1;
+        }
+      }
+    }
   /* 3. resolve templates now that every address is known */
   for (int i = 0; i < c->nplugins && !rc; i++)
     for (int k = 0; k < c->plugins[i].nfixes && !rc; k++) {
@@ -268,7 +337,7 @@ int amm_layout(struct amm_ctx *c, char *err) {
         if (!M->bytes) { rc = E("out of memory"); break; }
         if (M->init) {
           char what[96]; snprintf(what, sizeof what, "memory %s", M->name);
-          int n = resolve(F, M->init, M->at, M->bytes, M->size, err, what);
+          int n = resolve(c, F, M->init, M->at, M->bytes, M->size, err, what);
           if (n < 0) rc = -1;
         }
       }
@@ -277,7 +346,7 @@ int amm_layout(struct amm_ctx *c, char *err) {
         free(P->bytes); P->bytes = malloc(P->len + 16);
         if (!P->bytes) { rc = E("out of memory"); break; }
         char what[96]; snprintf(what, sizeof what, "patch at 0x%llx", (unsigned long long)P->rva);
-        int n = resolve(F, P->tmpl, P->rva, P->bytes, P->len + 16, err, what);
+        int n = resolve(c, F, P->tmpl, P->rva, P->bytes, P->len + 16, err, what);
         if (n < 0) rc = -1;
         else if ((size_t)n != P->len) rc = E("%s/%s: %s: new is %d bytes, orig is %zu", F->plugin->id, F->id, what, n, P->len);
         else if (!memcmp(P->bytes, P->orig, P->len)) rc = E("%s/%s: %s: new equals orig", F->plugin->id, F->id, what);
@@ -299,7 +368,7 @@ int amm_layout(struct amm_ctx *c, char *err) {
         free(P->bytes); P->bytes = malloc(P->len + 16);
         if (!P->bytes) { rc = E("out of memory"); break; }
         char what[96]; snprintf(what, sizeof what, "patch at 0x%llx", (unsigned long long)P->rva);
-        int n = resolve(F, P->tmpl, P->rva, P->bytes, P->len + 16, err, what);
+        int n = resolve(c, F, P->tmpl, P->rva, P->bytes, P->len + 16, err, what);
         if (n < 0) rc = -1;
         else if ((size_t)n != P->len) rc = E("%s/%s: %s: new is %d bytes, orig is %zu", F->plugin->id, F->id, what, n, P->len);
       }

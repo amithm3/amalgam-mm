@@ -30,6 +30,7 @@ struct amm_mem {             /* memory a fix needs: placed by the host unless pi
   enum amm_kind kind;
   size_t size, align;
   int pinned;               /* legacy ports: the address the original mod used */
+  int far;                  /* position-independent code: place in host-mapped module memory (c->extra), not the slack */
   uint64_t at;              /* pinned address, or the address the layout chose */
   char *init;               /* optional contents template (hex + placeholders), size bytes once resolved */
   uint8_t *bytes;           /* resolved contents (size), zero-filled when init is shorter or absent */
@@ -81,6 +82,12 @@ struct amm_plugin {
 };
 
 struct amm_region { enum amm_kind kind; uint64_t start, end; char *note; };
+
+/* A 12-byte trampoline the layout plants in the slack so a hook's rel32 can reach a cave placed in a "far" region
+ * (a host-mapped pool beyond rel32 of the code, e.g. DirectMemory ~8 GB up): `movabs rax, <target+base>; jmp rax`.
+ * One per distinct far target; {rel32:T} to a far T resolves to its thunk instead. Written by amm_apply. */
+#define AMM_THUNK_LEN 12
+struct amm_thunk { uint64_t target; uint64_t at; };   /* target and thunk addresses, both RVAs */
 struct amm_build {
   char *id, *title;
   int nfp, nregions;
@@ -100,7 +107,12 @@ struct amm_ctx {
    * beyond the fixed slack in the build. Lets the allocator place more code than the game's own slack holds. */
   struct amm_region extra[4]; int nextra;
   int out_of_space;   /* amm_layout sets this when a code block would not fit: the host can map more and retry */
+  /* trampolines the layout planted in the slack to reach caves in far regions (see struct amm_thunk) */
+  struct amm_thunk thunks[64]; int nthunks;
 };
+
+/* The byte image of a thunk that jumps to target (an RVA): movabs rax, target+base; jmp rax. Writes AMM_THUNK_LEN. */
+void amm_thunk_bytes(uint64_t target, uint8_t out[AMM_THUNK_LEN]);
 
 /* The game's memory, as the host or a test sees it. Addresses are RVAs (the host adds the base). */
 struct amm_mem_io {

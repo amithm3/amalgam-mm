@@ -24,9 +24,9 @@
       "regions": [
         {
           "kind": "code",
-          "start": "0x8f692e0",
+          "start": "0x8f69500",
           "end": "0x8f6c000",
-          "note": "end of the last text page, zero-filled; VI-Patch, LPZ Framegen and Amalgam place code here"
+          "note": "end of the last text page, zero-filled; VI-Patch, LPZ Framegen and Amalgam place code here. 0x8f69300..0x8f69500 is reserved for the host's one-shot DirectMemory-allocator cave: stock-safe (mods place there) and BELOW every gk frame-gen claim (gk's lowest is 0x8f69500), so it never trips gk's code-integrity check. 0x8f692e0..0x8f69300 stays excluded (NOT safe -- crashed the console)."
         },
         {
           "kind": "rodata",

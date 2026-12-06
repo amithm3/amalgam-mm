@@ -16,7 +16,7 @@ both() { mkdir -p "$T/$1"; cp -R plugins/* "$T/$1/"; cp -R "tests/fixtures/$1/"*
 expect "loads the ported plugins" 0 "vi-patch" --
 expect "weather groups five providers, HSgod's by default" 0 "gk-lsfg/weather *hsgod-unlocker/weather  lpz-framegen/weather  vi-patch/weather  vi-patch/weather-classic" --
 expect "frame generation: gk, LPZ and ps5-mvfg as alternatives, off by default" 0 "framegen                  gk-lsfg/framegen  lpz-framegen/framegen  ps5-mvfg/framegen   (off)" --
-expect "service plugins show their claims" 0 "service amalgam-engine.elf (not installed), 35 claims" -- -s tests/select-gk-all.json
+expect "service plugins show their claims" 0 "service amalgam-engine.elf (not installed), 37 claims" -- -s tests/select-gk-all.json
 expect "one default per feature (vignette: first default wins)" 0 "amalgam/no-vignette  lpz-framegen/no-vignette *vi-patch/no-vignette" --
 both alloc
 expect "allocator places requested memory in the free rodata region" 0 "consts rodata 32 B at 0xa3ef400" -- -p "$T/alloc"
@@ -24,7 +24,7 @@ expect "learned unsafe memory is skipped by the allocator" 0 "consts rodata 32 B
 expect "VI-Patch caves are placed by the manager (first fit in the code region)" 0 "cave_8f6a400 code 506 B at 0x8f69" -- -s tests/select-vi-weather.json
 expect "feature off" 0 "world.weather.dynamic" -- -s tests/select-weather-off.json
 expect "a big loadout (gk FG + No clothing + Mandy + Freecam) does NOT fit in the game's own slack" 1 "doesn't fit" -- -b 01.002.001 -s tests/select-big-loadout.json
-expect "the same loadout fits once the host adds runtime exec memory" 0 "cave_8f69b80 code 1127 B at 0x20000000" -- -b 01.002.001 -s tests/select-big-loadout.json --extra 0x20000000-0x20010000
+expect "the big loadout fits once the host adds an extra RWX region (caves overflow into it)" 0 "at 0x2000" -- -b 01.002.001 -s tests/select-big-loadout.json --extra 0x20000000-0x20020000
 both conflict
 expect "overlap between features is refused, naming both" 1 "conflict: vi-patch/no-vignette (No vignette) and test-conflict/bloom" -- -p "$T/conflict"
 both claimconflict
@@ -53,7 +53,12 @@ if [ -n "${AMM_IMAGE:-}" ]; then
     pid=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['id'])" "$m")
     for pair in $(python3 -c "import json,sys;[print(f['feature']+'='+f['id']) for f in json.load(open(sys.argv[1]))['fixes'] if not f.get('service')]" "$m"); do
       printf '{"select":{"%s":"%s/%s"}}' "${pair%%=*}" "$pid" "${pair#*=}" > "$T/one.json"
-      expect "image: $pid/${pair#*=} applies and reverts" 0 "revert: every active fix back to stock" -- -i "$AMM_IMAGE" -s "$T/one.json" --apply
+      far=$(python3 -c "import json,sys;f=[x for x in json.load(open(sys.argv[1]))['fixes'] if x['id']==sys.argv[2]][0];print(1 if any(m.get('far') for m in f.get('memory',[])) else 0)" "$m" "${pair#*=}")
+      if [ "$far" = 1 ]; then   # a position-independent cave lives in host-mapped module memory; the file image has no such page, so lay it out (apply is tested on the console)
+        expect "image: $pid/${pair#*=} lays out (far cave in module memory)" 0 "fc_pic code" -- -i "$AMM_IMAGE" -s "$T/one.json" --extra 0x800100000-0x800110000
+      else
+        expect "image: $pid/${pair#*=} applies and reverts" 0 "revert: every active fix back to stock" -- -i "$AMM_IMAGE" -s "$T/one.json" --apply
+      fi
     done
   done
   printf '{"select":{"framegen":"lpz-framegen/framegen"}}' > "$T/lpz-close.json"

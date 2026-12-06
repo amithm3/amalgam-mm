@@ -3,6 +3,13 @@
 #pragma once
 #include "../core/amm.h"
 
+/* Extra executable cave space beyond the ~11.5 KB .text slack, for big loadouts (frame gen + several big mods).
+ * The host maps a pool from the game's OWN direct-memory allocator at a NEAR virtual address (0x20000000, rva below)
+ * once the game is in gameplay (host/ps5/xmem.c). DirectMemory executes and survives the anti-tamper scan (anonymous
+ * memory is killed ~5s), is in rel32 range so ordinary caves run there unchanged, and is a firm reservation the heap
+ * routes around. Confirmed on FW 13.60 (console, 2026-12-06). The layout lays caves out against this near RVA. */
+#define AMM_XMEM_RVA 0x3fc00000ULL   /* rva of the near pool VA 0x40000000 (clear of gk's 0x20000000 frame pool) */
+
 struct amm_server {
   const char *registry, *plugins, *settings, *build;   /* paths, and the game build to use */
   struct amm_ctx ctx;

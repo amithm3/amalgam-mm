@@ -1,124 +1,97 @@
-/* Extra executable memory for GTA VI.
- *
- * The game has only ~11.5 KB of zero-filled code slack, so a big loadout (a frame generator plus several code mods)
- * can run out of room. To lift that, the host asks the game for a fresh page and makes it executable:
- *
- *   1. one mmap in the game (PROT_READ|WRITE, anonymous)        -- the only call that runs game code
- *   2. kernel_mprotect that page to RWX                         -- kernel side; userland mprotect leaves X stripped
- *   3. write a 6-byte self-test, run it once, check the result  -- proves the page actually executes on this fw
- *
- * Confirmed on FW 13.60 (returns 0x1234). This is done ONLY at the launch pause, with every game thread stopped --
- * the window that was proven safe. Doing it on a live, rendering game destabilised it, so we never do that.
- *
- * It is all-or-nothing and self-cleaning: on any failure nothing stays mapped and the caller falls back to the
- * game's own slack, i.e. today's behaviour. The page is anonymous, so the game reclaims it on exit; the manager
- * allocates a fresh one each launch.
- *
- * Running a call in a stopped process means one controlled PT_CONTINUE: set the registers so the thread calls our
- * target and returns to address 0, continue, then catch the fault at 0. One such cycle per step, three in all
- * (mmap, self-test, munmap-on-failure) -- the crashed probe did about fifty on a live game. */
+/* Extra executable memory for the game: a DirectMemory pool mapped at a NEAR (rel32-range) VA, from the game's own
+ * allocator via a tiny in-game cave. The cave is installed AT LAUNCH (game paused) and chained into the per-frame
+ * pad-update call (H_PAD): each frame it tries the allocation once, then always jumps to CHAIN (freecam's cave when
+ * freecam is active, else a stock passthrough). Installing at launch -- never modifying the pad code path during
+ * gameplay -- is what lets gk's frame-generation coexist: gk tolerates a launch-time hook (as it always did with
+ * freecam) but aborts FG if game code changes under it mid-gameplay. The host harvests the mapped VA once the cave
+ * has run (xmem_harvest), with no further game-code changes. The pool
+ *   - executes and SURVIVES the anti-tamper scan (kernel-tracked direct memory, unlike anon mmap), and
+ *   - lands in rel32 range (0x40000000, clear of gk's 0x20000000 frame pool), so ordinary caves run there, and
+ *   - is a firm reservation the heap routes around.
+ * All addresses are for GTA VI 01.002.001 (eboot at a fixed base, no ASLR). */
 #include "xmem.h"
+#include "caveblob_xmem.h"
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
-#include <stdlib.h>
 #include <unistd.h>
-#include <signal.h>
-#include <sys/ptrace.h>
-#include <sys/wait.h>
 #include <sys/mman.h>
-#include <sys/sysctl.h>
-#include <sys/syscall.h>
-#include <machine/reg.h>
 #include <ps5/kernel.h>
 
-#define BASE 0x400000ULL
-#define TEXT_END (BASE + 0x8f6c000ULL)   /* end of the game's code; the page must be within a 32-bit jump of this */
+#define B 0x400000ULL
+#define H_PAD    (B + 0x840F873ULL)
+#define RET_PAD  (B + 0x840F87AULL)
+#define PAD_NEXT (B + 0xE064D48ULL)
+#define DMSIZE   (B + 0x8f66a00ULL)
+#define ALLOC    (B + 0x8f669f0ULL)
+#define MAP      (B + 0x8f66a10ULL)
+#define STATE    (B + 0xE7C6800ULL)    /* free bss gap, clear of gk's state page and the manager's tab data */
+#define SCRATCH  (B + 0x8f69300ULL)    /* slack slot below every gk claim; holds the cave + (if needed) a stub */
+#define POOL_LEN 0x40000ULL            /* 256 KB; must match the len baked into cave_launch.s */
+#define NEAR_MAX (B + 0x80000000ULL)   /* an absolute VA below this is within rel32 of the game code */
 
-static int pt(int req, pid_t pid, void *addr, int data) { return (int)__syscall(SYS_ptrace, req, pid, (uintptr_t)addr, data); }
+static void patch(unsigned char *b, int n, uint64_t f, uint64_t r) {
+  for (int i = 0; i + 8 <= n; i++) { uint64_t v; memcpy(&v, b + i, 8); if (v == f) memcpy(b + i, &r, 8); }
+}
+static void wr64p(unsigned char *b, uint64_t v) { for (int i = 0; i < 8; i++) b[i] = (uint8_t)(v >> (8 * i)); }
 
-/* fn(a..f) on the stopped main thread, returning to RIP 0 (a catchable fault). saved holds the real registers.
- * Six integer arguments (System V: rdi, rsi, rdx, rcx, r8, r9) so mmap's fd and offset are passed correctly. */
-static int call(pid_t pid, const struct reg *saved, uint64_t fn,
-                uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f, uint64_t *ret) {
-  struct reg r = *saved; int st = -1; uint64_t zero = 0;
-  r.r_rip = (int64_t)fn; r.r_rdi = (int64_t)a; r.r_rsi = (int64_t)b; r.r_rdx = (int64_t)c; r.r_rcx = (int64_t)d;
-  r.r_r8 = (int64_t)e; r.r_r9 = (int64_t)f; r.r_rax = 0;
-  r.r_rsp = (int64_t)(((uint64_t)saved->r_rsp - 0x800) & ~0xfULL) - 8;   /* a scratch frame well below the live stack */
-  if (kernel_proc_copyin(pid, &zero, (intptr_t)r.r_rsp, 8)) return -1;   /* return address 0 */
-  if (pt(PT_SETREGS, pid, &r, 0)) return -1;
-  if (pt(PT_CONTINUE, pid, (void *)1, 0)) return -1;
-  for (int i = 0; i < 500; i++) { if (waitpid(pid, &st, WNOHANG) == pid) break; usleep(5000); st = -1; }
-  if (st == -1) return -1;   /* did not come back in 2.5 s */
-  struct reg o; if (pt(PT_GETREGS, pid, &o, 0)) return -1;
-  if (ret) *ret = (uint64_t)o.r_rax;
-  return o.r_rip == 0 ? 0 : -1;   /* came back through our trap, not a fault elsewhere */
+/* Install the one-shot allocator cave at SCRATCH and chain H_PAD into it. Call once at launch, AFTER the mods are
+ * applied (so freecam's H_PAD hook, if any, is read and chained). Returns 1 on success, 0 with a reason in msg. */
+int xmem_install(pid_t pid, char *msg, size_t msglen) {
+  unsigned char hpad[7];
+  if (kernel_proc_copyout(pid, (intptr_t)H_PAD, hpad, 7)) { snprintf(msg, msglen, "extra memory: cannot read H_PAD; using the slack only"); return 0; }
+
+  uint64_t chain;
+  unsigned char stub[26]; int have_stub = 0;
+  if (hpad[0] == 0xe9) {                 /* a mod (freecam) already hooks H_PAD: chain to its cave */
+    int32_t rel; memcpy(&rel, hpad + 1, 4);
+    chain = H_PAD + 5 + (uint64_t)(int64_t)rel;
+  } else {                               /* stock H_PAD: chain to a stub that does the displaced load + returns */
+    /* movabs rax,PAD_NEXT ; mov rdi,[rax] ; movabs r11,RET_PAD ; jmp r11 */
+    stub[0] = 0x48; stub[1] = 0xb8; wr64p(stub + 2, PAD_NEXT);
+    stub[10] = 0x48; stub[11] = 0x8b; stub[12] = 0x38;
+    stub[13] = 0x49; stub[14] = 0xbb; wr64p(stub + 15, RET_PAD);
+    stub[23] = 0x41; stub[24] = 0xff; stub[25] = 0xe3;
+    chain = SCRATCH + XMEM_CAVE_LEN;     /* stub sits right after the cave in the scratch slot */
+    have_stub = 1;
+  }
+
+  unsigned char cave[XMEM_CAVE_LEN]; memcpy(cave, XMEM_CAVE, XMEM_CAVE_LEN);
+  patch(cave, XMEM_CAVE_LEN, 0xAAAAAAAAAAAAAAAAULL, STATE);
+  patch(cave, XMEM_CAVE_LEN, 0xB1B1B1B1B1B1B1B1ULL, DMSIZE);
+  patch(cave, XMEM_CAVE_LEN, 0xB2B2B2B2B2B2B2B2ULL, ALLOC);
+  patch(cave, XMEM_CAVE_LEN, 0xB3B3B3B3B3B3B3B3ULL, MAP);
+  patch(cave, XMEM_CAVE_LEN, 0xCACACACACACACACAULL, chain);
+
+  unsigned char z[0x20] = {0};
+  if (kernel_proc_copyin(pid, z, (intptr_t)STATE, sizeof z)
+      || kernel_proc_copyin(pid, cave, (intptr_t)SCRATCH, XMEM_CAVE_LEN)
+      || (have_stub && kernel_proc_copyin(pid, stub, (intptr_t)(SCRATCH + XMEM_CAVE_LEN), sizeof stub))) {
+    snprintf(msg, msglen, "extra memory: cannot stage the allocator; using the slack only"); return 0;
+  }
+  int32_t rel = (int32_t)((int64_t)SCRATCH - (int64_t)(H_PAD + 5));
+  unsigned char hook[7] = {0xe9, (unsigned char)rel, (unsigned char)(rel >> 8), (unsigned char)(rel >> 16), (unsigned char)(rel >> 24), 0x90, 0x90};
+  if (kernel_proc_copyin(pid, hook, (intptr_t)H_PAD, 7)) { snprintf(msg, msglen, "extra memory: cannot install the allocator hook; using the slack only"); return 0; }
+  snprintf(msg, msglen, "extra memory: allocator armed at launch (chain %#lx); pool maps itself in gameplay", (unsigned long)chain);
+  return 1;
 }
 
-/* keep: 1 leaves the proven page mapped and returns it in out; 0 frees it (a self-test of the console/timing only) */
-static int xmem_core(pid_t pid, size_t len, struct amm_region *out, char *msg, size_t msglen, int keep) {
-  uint32_t h = 0; int fh = -1;
-  const char *names[] = {"libkernel.sprx", "libkernel_web.sprx", "libkernel_sys.sprx"};
-  for (int i = 0; i < 3 && fh; i++) fh = kernel_dynlib_handle(pid, names[i], &h);
-  uint64_t f_mmap = fh ? 0 : (uint64_t)kernel_dynlib_dlsym(pid, h, "mmap");
-  uint64_t f_munmap = fh ? 0 : (uint64_t)kernel_dynlib_dlsym(pid, h, "munmap");
-  if (!f_mmap || !f_munmap) { snprintf(msg, msglen, "extra memory: libkernel mmap not found; using the game's slack only"); return 0; }
-
-  uint64_t my = kernel_get_ucred_authid(getpid());
-  if (kernel_set_ucred_authid(getpid(), 0x4800000000010003l)) { snprintf(msg, msglen, "extra memory: could not raise own authid; using the game's slack only"); return 0; }
-  int st = 0, ok = 0; uint64_t addr = 0; struct reg saved;
-  if (pt(PT_ATTACH, pid, 0, 0)) { snprintf(msg, msglen, "extra memory: could not attach to the game; using the game's slack only"); goto restore; }
-  waitpid(pid, &st, 0);
-  if (pt(PT_GETREGS, pid, &saved, 0)) { snprintf(msg, msglen, "extra memory: could not read the game's registers; using the game's slack only"); goto detach; }
-
-  /* 1. a read/write page */
-  if (call(pid, &saved, f_mmap, 0x20000000, len, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, (uint64_t)-1, 0, &addr) || !addr || addr == (uint64_t)-1) {
-    snprintf(msg, msglen, "extra memory: the game refused a new page; using the game's slack only"); addr = 0; goto detach;
+/* In gameplay: has the launch-installed cave mapped the pool yet? If so, flip it R-X-W and return it (as a near RVA
+ * region). Returns 1 when the pool is ready, 0 while still waiting (the host retries each tick). No game-code change. */
+int xmem_harvest(pid_t pid, struct amm_region *out, char *msg, size_t msglen) {
+  uint32_t done = 0; kernel_proc_copyout(pid, (intptr_t)(STATE), &done, 4);
+  if (!done) return 0;
+  uint64_t va = 0; kernel_proc_copyout(pid, (intptr_t)(STATE + 8), &va, 8);
+  if (!va || va >= NEAR_MAX) {
+    int32_t arc = 0, mrc = 0; kernel_proc_copyout(pid, (intptr_t)(STATE + 0x10), &arc, 4); kernel_proc_copyout(pid, (intptr_t)(STATE + 0x14), &mrc, 4);
+    snprintf(msg, msglen, "extra memory: pool VA %#lx not near (alloc rc=%#x map rc=%#x); using the slack only", (unsigned long)va, arc, mrc);
+    return 0;
   }
-  { int64_t d = (int64_t)(addr - TEXT_END); if (d < 0) d = -d;
-    if (d >= 0x7f000000) { snprintf(msg, msglen, "extra memory: the page landed out of jump range; using the game's slack only"); goto free_detach; } }
-
-  /* 2. make it executable (kernel side) */
-  if (kernel_mprotect(pid, (intptr_t)addr, len, PROT_READ | PROT_WRITE | PROT_EXEC) ||
-      kernel_get_vmem_protection(pid, (intptr_t)addr, 0x1000) != (PROT_READ | PROT_WRITE | PROT_EXEC)) {
-    snprintf(msg, msglen, "extra memory: the firmware would not make the page executable; using the game's slack only"); goto free_detach;
+  if (kernel_mprotect(pid, (intptr_t)va, POOL_LEN, PROT_READ | PROT_WRITE | PROT_EXEC)
+      || kernel_get_vmem_protection(pid, (intptr_t)va, 0x1000) != (PROT_READ | PROT_WRITE | PROT_EXEC)) {
+    snprintf(msg, msglen, "extra memory: the firmware would not make the pool executable; using the slack only"); return 0;
   }
-
-  /* 3. prove it runs: mov eax, 0x1234 ; ret */
-  { const uint8_t tc[] = {0xb8, 0x34, 0x12, 0, 0, 0xc3}; uint64_t r = 0;
-    if (kernel_proc_copyin(pid, tc, (intptr_t)addr, sizeof tc)) { snprintf(msg, msglen, "extra memory: could not write the self-test; using the game's slack only"); goto free_detach; }
-    if (call(pid, &saved, addr, 0, 0, 0, 0, 0, 0, &r) || (r & 0xffffffff) != 0x1234) {
-      snprintf(msg, msglen, "extra memory: the page did not execute the self-test; using the game's slack only"); goto free_detach;
-    }
-  }
-
-  /* the self-test passed */
-  ok = 1;
-  if (!keep) {   /* timing/console check only: give the page back */
-    snprintf(msg, msglen, "extra memory self-test passed: %zu KB ran at 0x%llx, released", len / 1024, (unsigned long long)addr);
-    goto free_detach;   /* ok stays 1 */
-  }
-  /* clear the self-test so the page starts blank for the allocator */
-  { uint8_t z[64] = {0}; for (size_t o = 0; o < len; o += sizeof z) kernel_proc_copyin(pid, z, (intptr_t)(addr + o), len - o < sizeof z ? len - o : sizeof z); }
-  out->kind = AMM_CODE; out->start = addr; out->end = addr + len; out->note = NULL;
-  snprintf(msg, msglen, "extra memory: %zu KB of executable space at 0x%llx (in jump range)", len / 1024, (unsigned long long)addr);
-  goto restore_regs;
-
-free_detach:
-  { uint64_t z; call(pid, &saved, f_munmap, addr, len, 0, 0, 0, 0, &z); }
-restore_regs:
-  pt(PT_SETREGS, pid, &saved, 0);
-detach:
-  pt(PT_DETACH, pid, (void *)1, 0);   /* resume the game */
-restore:
-  kernel_set_ucred_authid(getpid(), my);
-  return ok;
-}
-
-int xmem_alloc(pid_t pid, size_t len, struct amm_region *out, char *msg, size_t msglen) {
-  return xmem_core(pid, len, out, msg, msglen, 1);
-}
-int xmem_selftest(pid_t pid, size_t len, char *msg, size_t msglen) {
-  struct amm_region tmp;
-  return xmem_core(pid, len, &tmp, msg, msglen, 0);
+  out->kind = AMM_CODE; out->start = va - B; out->end = va + POOL_LEN - B; out->note = NULL;
+  snprintf(msg, msglen, "extra memory: %llu KB of executable DirectMemory at 0x%llx (near, survives, persists)", (unsigned long long)(POOL_LEN / 1024), (unsigned long long)va);
+  return 1;
 }

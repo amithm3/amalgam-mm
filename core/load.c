@@ -209,6 +209,7 @@ static int load_fix(struct amm_ctx *c, struct amm_plugin *P, struct amm_fix *F, 
     if (!al || (al & (al - 1))) return E("%s: memory %s: align must be a power of two", where, M->name);
     M->size = (size_t)sz; M->align = (size_t)al;
     if (json_get(m, "at")) { if (u64(json_get(m, "at"), &M->at)) return E("%s: memory %s: bad at", where, M->name); M->pinned = 1; }
+    struct json *jf = json_get(m, "far"); M->far = jf && jf->type == J_BOOL && jf->num != 0;
     M->init = xstrdup(json_str(m, "init"));
   }
   struct json *cs = json_get(f, "claims");

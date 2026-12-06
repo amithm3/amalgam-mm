@@ -50,7 +50,7 @@
       "license": "GPL-3.0",
       "description": "LSFG frame generation 40 → 80 with dynamic render scale on 120 Hz, plus gk's close, weather, motion blur and graphics fixes.",
       "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/gk-lsfg/manifest.json",
-      "sha256": "e039a64394c1bdb6e7ec393770a246df65e36f9e30c0e957ad6d35329f5ebcdf"
+      "sha256": "1edeef4ddc41a0d2b07c47851f59b25276c6147cd95914eeebe6241761c165d8"
     },
     {
       "id": "ps5-mvfg",

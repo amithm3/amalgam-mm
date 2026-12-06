@@ -51,11 +51,8 @@ int amm_server_reload(struct amm_server *s) {
   for (int i = 0; i < s->navoid && i < 32; i++) { s->ctx.avoid[i].start = s->avoid[i].start; s->ctx.avoid[i].end = s->avoid[i].end; }
   s->ctx.navoid = s->navoid < 32 ? s->navoid : 32;
   s->ctx.nextra = 0;
-  if (s->xmem_proven) {   /* the host will map this much executable space at launch; count on it when checking fit */
-    uint64_t sz = s->xmem_size ? s->xmem_size : 0x10000;
-    s->ctx.extra[0] = (struct amm_region){AMM_CODE, 0x20000000, 0x20000000 + sz, NULL};
-    s->ctx.nextra = 1;
-  }
+  if (s->xmem_proven)    /* the host maps a near DirectMemory pool at gameplay and places overflow caves in it; count on it for fit */
+    s->ctx.extra[s->ctx.nextra++] = (struct amm_region){AMM_CODE, AMM_XMEM_RVA, AMM_XMEM_RVA + s->xmem_size, NULL};
   if (amm_select_build(&s->ctx, s->build ? s->build : s->ctx.builds[0].id, e) ||
       amm_resolve(&s->ctx, s->settings, e) || amm_layout(&s->ctx, e)) return -1;
   return 0;

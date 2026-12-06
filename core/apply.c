@@ -5,6 +5,15 @@
 #include <string.h>
 
 #define E(...) (snprintf(err, AMM_ERR, __VA_ARGS__), -1)
+#define AMM_BASE 0x400000ULL
+
+/* movabs rax, target+base ; jmp rax  -- a 12-byte absolute jump that reaches a cave anywhere in the address space */
+void amm_thunk_bytes(uint64_t target, uint8_t out[AMM_THUNK_LEN]) {
+  uint64_t a = target + AMM_BASE;
+  out[0] = 0x48; out[1] = 0xb8;
+  for (int i = 0; i < 8; i++) out[2 + i] = (uint8_t)(a >> (8 * i));
+  out[10] = 0xff; out[11] = 0xe0;
+}
 
 struct undo { uint64_t rva; size_t len; uint8_t *old; };
 struct journal { struct undo *v; int n, cap; };
@@ -115,7 +124,14 @@ int amm_apply(struct amm_ctx *c, const struct amm_mem_io *io, char *err) {
                           F->plugin->id, F->id, F->label, (unsigned long long)M->at);
       }
     }
-  /* 2. write: memory before the patches that jump into it */
+  /* 1b. the slack slots the layout reserved for far-cave trampolines must be free or already our thunk */
+  for (int t = 0; t < c->nthunks; t++) {
+    uint8_t buf[AMM_THUNK_LEN], want[AMM_THUNK_LEN]; amm_thunk_bytes(c->thunks[t].target, want);
+    if (io->read(io->user, c->thunks[t].at, buf, AMM_THUNK_LEN)) return E("cannot read trampoline slot 0x%llx", (unsigned long long)c->thunks[t].at);
+    if (!all_free(buf, AMM_THUNK_LEN) && memcmp(buf, want, AMM_THUNK_LEN))
+      return E("trampoline slot 0x%llx is in use by something else; nothing written", (unsigned long long)c->thunks[t].at);
+  }
+  /* 2. write: memory, then trampolines, then the patches that jump through them into the caves */
   struct journal j = {0};
   for (int i = 0; i < c->nplugins; i++)
     for (int k = 0; k < c->plugins[i].nfixes; k++) {
@@ -128,6 +144,13 @@ int amm_apply(struct amm_ctx *c, const struct amm_mem_io *io, char *err) {
         }
       if (write_slots(F, io, &j, err)) { rollback(io, &j); forget(&j); return -1; }
     }
+  for (int t = 0; t < c->nthunks; t++) {
+    uint8_t b[AMM_THUNK_LEN]; amm_thunk_bytes(c->thunks[t].target, b);
+    if (put(io, &j, c->thunks[t].at, b, AMM_THUNK_LEN)) {
+      rollback(io, &j); forget(&j);
+      return E("writing trampoline at 0x%llx failed; everything rolled back", (unsigned long long)c->thunks[t].at);
+    }
+  }
   for (int i = 0; i < c->nplugins; i++)
     for (int k = 0; k < c->plugins[i].nfixes; k++) {
       const struct amm_fix *F = &c->plugins[i].fixes[k];
@@ -159,6 +182,11 @@ int amm_revert(struct amm_ctx *c, const struct amm_mem_io *io, char *err) {
         if (bad) { rollback(io, &j); forget(&j); return E("%s/%s: clearing memory %s failed; rolled back", F->plugin->id, F->id, F->mems[x].name); }
       }
     }
+  /* the far-cave trampolines: nothing jumps through them now (patches are back to stock), so clear the slack slots */
+  for (int t = 0; t < c->nthunks; t++) {
+    uint8_t z[AMM_THUNK_LEN] = {0};
+    if (put(io, &j, c->thunks[t].at, z, AMM_THUNK_LEN)) { rollback(io, &j); forget(&j); return E("clearing trampoline at 0x%llx failed; rolled back", (unsigned long long)c->thunks[t].at); }
+  }
   forget(&j);
   return 0;
 }

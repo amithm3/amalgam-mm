@@ -198,6 +198,16 @@
           "rva": "0x8b03968",
           "orig": "0000c08501000000",
           "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x8f6a000",
+          "len": 624,
+          "what": "frame-gen staging below the blob (overwritten when FG runs)"
+        },
+        {
+          "rva": "0x8f6a370",
+          "len": 656,
+          "what": "frame-gen staging below the blob (overwritten when FG runs)"
         }
       ],
       "settings": [

@@ -146,6 +146,8 @@ int main(int argc, char **argv) {
       if (image) { int st = amm_fix_state(F, &io); printf("; in image: %s", st == 1 ? "applied" : st == 0 ? "stock" : "NEITHER stock nor applied"); }
       printf("\n");
     }
+  for (int t = 0; t < c.nthunks; t++)
+    printf("  trampoline at 0x%llx -> far cave 0x%llx\n", (unsigned long long)c.thunks[t].at, (unsigned long long)c.thunks[t].target);
   if (do_apply) {
     if (!image) { snprintf(err, sizeof err, "--apply needs -i image"); goto out; }
     if (amm_apply(&c, &io, err)) goto out;
