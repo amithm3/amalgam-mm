@@ -1,6 +1,6 @@
 # Amalgam Mod Manager: plugin standard (draft 0.1)
 
-GTA VI (PPSA38500) only. One host payload owns the game process; every mod is a plugin that **declares** what it
+GTA VI only (01.002.001 and 01.003.001). One host payload owns the game process; every mod is a plugin that **declares** what it
 changes. The host checks the declarations against each other and against the game, places them in memory, applies
 them, and builds the settings page from them. No plugin writes game memory on its own.
 
@@ -64,6 +64,22 @@ host reads it from the file without running it.
 - **`apply`** says when the fix may change state: `live` (safe on a running game; one-byte or same-length
   instruction edits), `paused` (the game is stopped for the write), or `launch` (only while the game is starting).
 - **`requires` / `excludes`** name other features (e.g. `framegen` requires `display.hdmi_120` or the 60 Hz path).
+
+### 3.1 One fix, several game builds
+
+Addresses move between game versions, so a fix can carry its bytes per build:
+
+```json
+"patches": [ { "rva": "0x65742c0", "orig": "488d9d54feffff", "new": "31dbe949040000" } ],
+"builds": { "01.003.001": { "patches": [ { "rva": "0x64884e0", "orig": "488d9d54feffff", "new": "31dbe949040000" } ] } }
+```
+
+An entry replaces the fix's own `patches`, `memory` and `claims` (and its `service`, when the entry has one). The fix's own
+bytes count for the first build in the plugin's `builds`; for any other build without an entry the fix is not offered.
+The same goes for a fix without `builds`. An entry may carry its own `default` (say, off until the fix was tested there). A saved choice for a fix the running game
+version doesn't have is kept, and the feature stays off there.
+
+A build in `registry/builds.json` says with `"pool": true` that the host may map its extra code memory there.
 
 ## 4. Memory coordination
 
@@ -144,7 +160,7 @@ Some mods need a process of their own (frame generation, a web server). A fix na
 `"service": {"elf": "<file in the plugin folder>", "source": "<url>"}` and declares every byte it writes as claims
 (4.2). The host checks the claims, applies the fix's other patches, then starts the service with its allocations,
 settings (`"deliver": {"service": "<key>"}`) and the game's PID; the service may write only what it claimed. Frame
-generation is the first case: `gk-lsfg/framegen` and `lpz-framegen/framegen` are two providers of `framegen`.
+generation is the first case: `amalgam/framegen` and `lpz-framegen/framegen` are two providers of `framegen`.
 
 ## 7. Settings: generated, never hand-built
 
@@ -164,7 +180,7 @@ substituted into its patch bytes (`{u32:target}`), or sent to its service proces
 `/data/amalgam/settings.json`:
 
 ```json
-{ "select": { "world.weather.dynamic": "hsgod-unlocker/weather", "postfx.no_dof": "off" },
+{ "select": { "world.weather.dynamic": "vicetuner/weather", "postfx.no_dof": "off" },
   "values": { "amalgam/framegen/target": 30 } }
 ```
 

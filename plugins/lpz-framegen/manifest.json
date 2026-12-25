@@ -161,6 +161,25 @@
           "deliver": {
             "service": "nitidez"
           }
+        },
+        {
+          "id": "mblur",
+          "label": "LPZ motion blur",
+          "type": "choice",
+          "values": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "names": [
+            "Off",
+            "Low",
+            "Medium",
+            "High"
+          ],
+          "default": 0,
+          "apply": "launch"
         }
       ],
       "excludes": [

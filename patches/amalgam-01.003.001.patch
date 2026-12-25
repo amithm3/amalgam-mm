@@ -1,0 +1,784 @@
+diff --git a/build.sh b/build.sh
+index 938796c..2c67c31 100644
+--- a/build.sh
++++ b/build.sh
+@@ -88,7 +88,6 @@ if [[ "$EXTRA_CFLAGS" == *-DGK_CLOSE_DRAIN* ]]; then
+   grep -q BLOB_CLOSE_OFF blob_off.h
+ fi
+ "$PY" -I -B -c "import sys;b=open(sys.argv[1],'rb').read();assert len(b)<=int(sys.argv[2],16),(len(b),sys.argv[2]);open('blob_bin.h','w',newline='\n').write('static const unsigned char BLOB[%d] = {%s};\n'%(len(b),','.join(str(x) for x in b)))" "$OUT/blob.bin" "$BLOB_MAX"
+-git -C "$ROOT" checkout -- source/mihawk/blob_bin.h source/mihawk/blob_off.h   # reuse the release's injected blob
+ 
+ # 4. injector (release: AUTO, MODE 2, no Lossless code)
+ "${PS5CC[@]}" -DMODE=2 -DAUTO -DNO_LSFG -DLPZ_VERSION="\"$LPZ_VERSION\"" $EXTRA_CFLAGS \
+diff --git a/source/auto/main.c b/source/auto/main.c
+index 30d8140..3b38698 100644
+--- a/source/auto/main.c
++++ b/source/auto/main.c
+@@ -69,7 +69,7 @@ static int launch(const unsigned char *p, const unsigned char *end) {
+ }
+ /* Third display buffer: 2 = ready in either SDR or HDR; 3 = HDR was blocked. */
+ static uint32_t third_buffer_state(pid_t pid) {
+-  uint32_t st = 0; kernel_proc_copyout(pid, BASE + 0xE7C6F80, &st, 4); return st;
++  uint32_t st = 0; kernel_proc_copyout(pid, BASE + 0xE6E2F80, &st, 4); return st;
+ }
+ /* o desbloqueador (gtavi-unlockfps: FPS 30, resolucao, sombras, volumetricos, motion blur, correcoes) ja roda? */
+ static int unlocker_running(void) {
+@@ -194,7 +194,7 @@ int main(void) {
+       nap_ms(250);
+     }
+     uint8_t display_fmt = 0;
+-    if (ok) kernel_proc_copyout(pid, BASE + 0xE7BBA94, &display_fmt, sizeof display_fmt);
++    if (ok) kernel_proc_copyout(pid, BASE + 0xE6D81B4, &display_fmt, sizeof display_fmt);
+     snprintf(line, sizeof line, "ciclo %d: jogo pid=%d 3o buffer=%d hdr_bloqueado=%d formato=%u (%s)",
+              ciclo, pid, ok, hdr, display_fmt, display_fmt == 24 ? "HDR" : display_fmt == 28 ? "SDR" : "unknown"); logf2(line);
+     if (hdr) {
+@@ -218,7 +218,7 @@ int main(void) {
+          * generator can choose SDR or HDR. A 60 Hz fallback stays untouched. */
+         uint32_t ready120 = 0;
+         for (int t = 0; t < 15 && find_game() == pid; t++) {
+-          if (!kernel_proc_copyout(pid, BASE + 0xE7C6F80 + 0x28, &ready120, sizeof ready120) &&
++          if (!kernel_proc_copyout(pid, BASE + 0xE6E2F80 + 0x28, &ready120, sizeof ready120) &&
+               (ready120 == GK_READY_120 || ready120 == GK_READY_60)) break;
+           nap(1);
+         }
+diff --git a/source/auto/web.h b/source/auto/web.h
+index 02edb44..2a9036a 100644
+--- a/source/auto/web.h
++++ b/source/auto/web.h
+@@ -43,6 +43,9 @@ static int cfg_want(const struct gk_group *g) {
+ }
+ /* bring the live patches of the running game in line with gk.txt */
+ static void live_patches(void) {
++#ifdef GK_FG_ONLY   /* run by Amalgam Mod Manager: it owns the visual fixes; "off" here must not undo what it applied */
++  return;
++#endif
+   if (g_live_pid <= 0 || find_game() != g_live_pid) return;
+   for (size_t i = 0; i < sizeof LIVE_GROUPS / sizeof LIVE_GROUPS[0]; i++) {
+     const struct gk_group *g = LIVE_GROUPS[i];
+@@ -206,7 +209,7 @@ static void __attribute__((unused)) flight(void) {
+   uint32_t v[GKT_NVALS] = {0}; uint64_t m0[13] = {0};
+   if (g_tab_on) {
+     for (int i = 0; i < GKT_NVALS; i++) kernel_proc_copyout(g_live_pid, BASE + GKT_VALS[i].rva, &v[i], 4);
+-    kernel_proc_copyout(g_live_pid, BASE + 0xe7c5500 + 0x40 + 4 * GKT_NVALS + 4, m0, sizeof m0);   /* first member record */
++    kernel_proc_copyout(g_live_pid, BASE + 0xe6e1e00 + ((0x40 + 4 * GKT_NVALS + 7) & ~7), m0, sizeof m0);   /* first member record */
+   }
+   char line[512]; int n = 0;
+   n += snprintf(line + n, sizeof line - n, "st%d fg%d stage%d calls%lu gen%lu solo%u sk_sp%lu sk_bad%lu sk_wait%lu wrc%d words%u spmin%u menu%u |",
+diff --git a/source/boot3/cave.h b/source/boot3/cave.h
+index 3201c73..6c288e6 100644
+--- a/source/boot3/cave.h
++++ b/source/boot3/cave.h
+@@ -1,6 +1,6 @@
+-#define CAVE_ADDR 0x936bc00ULL
+-#define CAVE_STATE 0xebc6f80ULL
+-#define CAVE_HOOK 0x891e0d5ULL
+-static const uint8_t CAVE_CODE[460] = {85,72,137,229,87,86,82,81,65,80,65,81,72,131,236,32,72,184,128,111,188,14,0,0,0,0,131,56,2,15,132,51,1,0,0,131,56,0,15,133,142,1,0,0,68,137,64,32,72,185,148,186,187,14,0,0,0,0,15,182,9,137,72,44,131,249,24,117,17,246,64,36,1,117,11,199,0,3,0,0,0,233,100,1,0,0,199,0,1,0,0,0,72,184,0,106,54,9,0,0,0,0,255,208,49,255,72,137,198,186,0,0,0,2,185,0,0,32,0,73,184,128,111,188,14,0,0,0,0,65,131,120,44,24,65,184,11,0,0,0,117,6,65,184,12,0,0,0,72,184,128,111,188,14,0,0,0,0,68,137,64,56,76,141,12,36,72,184,240,105,54,9,0,0,0,0,255,208,72,186,128,111,188,14,0,0,0,0,137,66,24,133,192,15,136,243,0,0,0,72,199,68,36,8,0,0,0,0,72,141,124,36,8,190,0,0,0,2,186,51,0,0,0,49,201,76,139,4,36,65,185,0,0,32,0,72,184,16,106,54,9,0,0,0,0,255,208,72,186,128,111,188,14,0,0,0,0,137,66,28,133,192,15,136,174,0,0,0,72,139,68,36,8,72,137,66,8,72,139,12,36,72,137,74,16,72,139,77,224,68,139,69,216,68,137,66,4,73,193,224,5,76,1,193,72,137,1,72,199,65,8,0,0,0,0,72,199,65,16,0,0,0,0,72,199,65,24,0,0,0,0,255,69,216,199,2,2,0,0,0,235,100,255,64,48,72,185,148,186,187,14,0,0,0,0,15,182,9,131,249,24,117,6,131,120,56,12,117,73,131,125,232,0,117,67,68,139,69,216,68,59,64,32,117,57,68,59,64,4,117,51,137,72,44,72,139,77,224,73,193,224,5,76,1,193,72,139,80,8,72,137,17,72,199,65,8,0,0,0,0,72,199,65,16,0,0,0,0,72,199,65,24,0,0,0,0,255,69,216,255,64,52,72,131,196,32,65,89,65,88,89,90,94,95,93,233,20,187,255,255};
+-static const uint8_t CAVE_CALL[5] = {232,38,219,164,0};
+-static const uint8_t CAVE_ORIG[5] = {0xe8, 0x06, 0x98, 0xa4, 0x00};
++#define CAVE_ADDR 0x92cbc00ULL
++#define CAVE_STATE 0xeae2f80ULL
++#define CAVE_HOOK 0x8892e85ULL
++static const uint8_t CAVE_CODE[460] = {85,72,137,229,87,86,82,81,65,80,65,81,72,131,236,32,72,184,128,47,174,14,0,0,0,0,131,56,2,15,132,51,1,0,0,131,56,0,15,133,142,1,0,0,68,137,64,32,72,185,180,129,173,14,0,0,0,0,15,182,9,137,72,44,131,249,24,117,17,246,64,36,1,117,11,199,0,3,0,0,0,233,100,1,0,0,199,0,1,0,0,0,72,184,224,105,44,9,0,0,0,0,255,208,49,255,72,137,198,186,0,0,0,2,185,0,0,32,0,73,184,128,47,174,14,0,0,0,0,65,131,120,44,24,65,184,11,0,0,0,117,6,65,184,12,0,0,0,72,184,128,47,174,14,0,0,0,0,68,137,64,56,76,141,12,36,72,184,208,105,44,9,0,0,0,0,255,208,72,186,128,47,174,14,0,0,0,0,137,66,24,133,192,15,136,243,0,0,0,72,199,68,36,8,0,0,0,0,72,141,124,36,8,190,0,0,0,2,186,51,0,0,0,49,201,76,139,4,36,65,185,0,0,32,0,72,184,240,105,44,9,0,0,0,0,255,208,72,186,128,47,174,14,0,0,0,0,137,66,28,133,192,15,136,174,0,0,0,72,139,68,36,8,72,137,66,8,72,139,12,36,72,137,74,16,72,139,77,224,68,139,69,216,68,137,66,4,73,193,224,5,76,1,193,72,137,1,72,199,65,8,0,0,0,0,72,199,65,16,0,0,0,0,72,199,65,24,0,0,0,0,255,69,216,199,2,2,0,0,0,235,100,255,64,48,72,185,180,129,173,14,0,0,0,0,15,182,9,131,249,24,117,6,131,120,56,12,117,73,131,125,232,0,117,67,68,139,69,216,68,59,64,32,117,57,68,59,64,4,117,51,137,72,44,72,139,77,224,73,193,224,5,76,1,193,72,139,80,8,72,137,17,72,199,65,8,0,0,0,0,72,199,65,16,0,0,0,0,72,199,65,24,0,0,0,0,255,69,216,255,64,52,72,131,196,32,65,89,65,88,89,90,94,95,93,233,4,187,255,255};
++static const uint8_t CAVE_CALL[5] = {232,118,141,163,0};
++static const uint8_t CAVE_ORIG[5] = {0xe8, 0x46, 0x4a, 0xa3, 0x00};
+diff --git a/source/boot3/force120.h b/source/boot3/force120.h
+index 3d14009..b1c655f 100644
+--- a/source/boot3/force120.h
++++ b/source/boot3/force120.h
+@@ -1,4 +1,5 @@
+-/* FPS Unlocker v1.21's GTA VI 01.002.001 HDMI negotiation wrapper.
++/* FPS Unlocker v1.21's GTA VI 01.002.001 HDMI negotiation wrapper,
++ * at the 01.003.001 (PPSA01547) addresses.
+  * Source: HSgod/ps5-fpsunlocker-gta6, src/gtavi-unlockfps.c (GPL-3.0).
+  * The wrapper calls sceVideoOutOpen, then asks VideoOut for mode 15 (120 Hz)
+  * and records 1 on success or 2 on fallback. The GOT pointer is installed last.
+@@ -7,11 +8,11 @@
+ #include <stdint.h>
+ #include <string.h>
+ 
+-#define FORCE120_CAVE_RVA   0x8f69500u
+-#define FORCE120_SYM_RVA    0xa3eda00u
+-#define FORCE120_STATUS_RVA 0xdc86600u
+-#define FORCE120_GOT_RVA    0xa3eaa00u
+-#define FORCE120_FRAMELOCK_RVA 0xe7bbb08u
++#define FORCE120_CAVE_RVA   0x8ec9500u
++#define FORCE120_SYM_RVA    0xa349ba0u
++#define FORCE120_STATUS_RVA 0xdba2c80u
++#define FORCE120_GOT_RVA    0xa346af8u
++#define FORCE120_FRAMELOCK_RVA 0xe6d8228u
+ 
+ struct force120_syms {
+   uint64_t fn_open;
+diff --git a/source/boot3/main.c b/source/boot3/main.c
+index da612b0..ae1ef02 100644
+--- a/source/boot3/main.c
++++ b/source/boot3/main.c
+@@ -62,8 +62,8 @@ static void notify(const char *msg) {
+ #ifndef LPZ_VERSION
+ #define LPZ_VERSION "dev"   /* build.sh passes the git version */
+ #endif
+-#define HEAP_IMM        (BASE + 0x3e0fb70)   /* b8 50350000 (Pro) bb 802d0000 (base) */
+-#define HEAP_CREATED    (BASE + 0xe3d1f20)   /* qword: paginas do heap, 0 ate ser criado */
++#define HEAP_IMM        (BASE + 0x3c977c0)   /* b8 50350000 (Pro) bb 802d0000 (base) */
++#define HEAP_CREATED    (BASE + 0xe2ee5a0)   /* qword: paginas do heap, 0 ate ser criado */
+ #define HEAP_PAGES_STOCK 0x2d80u             /* 728 MB em paginas de 64 KB */
+ #ifdef FOUR_BUF
+ #define POOL_CUT         0xA000000ULL        /* 160 MB: 2 buffers de tela (64) + MihawkGen (94) */
+@@ -71,8 +71,8 @@ static void notify(const char *msg) {
+ #define POOL_CUT         0x8000000ULL        /* 128 MB tirados do pool principal */
+ #endif
+ static const uint8_t STOCK[10] = {0xb8, 0x50, 0x35, 0x00, 0x00, 0xbb, 0x80, 0x2d, 0x00, 0x00};
+-static const uint32_t POOL_RVAS[10] = {0xc7a3e1u, 0xc7a627u, 0x148f3b7u, 0x64a230eu, 0x67a2cf2u,
+-                                       0x8480de4u, 0x84811d7u, 0x85443a4u, 0x8b032ecu, 0x8b03968u};
++static const uint32_t POOL_RVAS[10] = {0x806e3bu, 0xc41dd8u, 0xc42009u, 0x63b8558u, 0x66c1db2u,
++                                       0x83f7794u, 0x83f7b84u, 0x84b84b4u, 0x8a6d8ccu, 0x8a6df48u};
+ static const uint64_t POOL_STOCK = 0x185c00000ULL;
+ static uint64_t POOL_NEW = 0x185c00000ULL - POOL_CUT;   /* QoL: lowered by gk.txt dbg_pool_extra at launch */
+ static struct fps_compat g_fps;
+@@ -162,16 +162,16 @@ static void restore_pool(pid_t pid) {
+  * merged build boot3 owns them; a second FPS Unlocker must not run. */
+ struct fps_site { uint32_t rva; uint8_t len, orig[8], patch[8]; uint64_t ctx; };
+ static struct fps_site g_fps_sites[] = {
+-  {0x3f73e51u, 6, {0x8b,0x83,0x1c,0x0e,0x00,0x00}, {0}, 0x3e0bbde362dba7f3ULL},
+-  {0x40d2be1u, 7, {0x41,0x8b,0x86,0x04,0x02,0x00,0x00}, {0}, 0x612e1eaefff59585ULL},
+-  {0x3f73ecdu, 6, {0x8b,0x80,0x14,0x06,0x00,0x00}, {0xb8,0xb8,0x0b,0x00,0x00,0x90}, 0x93cde36a8c8b7db0ULL},
+-  {0x41ec831u, 8, {0xc5,0xfa,0x11,0x05,0x67,0xec,0x9b,0x06}, {0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90}, 0x5f713fd4d534090cULL},
+-  {0x44a326eu, 1, {0x3c}, {0x78}, 0x688b4cbd1a0b7ff8ULL},
+-  {0x44a3288u, 1, {0x3d}, {0x79}, 0xdb5a92473b057f4fULL},
+-  {0x851c81eu, 1, {0x3c}, {0x78}, 0xcc6f0a5e40303bcdULL},
+-  {0x851c838u, 1, {0x3d}, {0x79}, 0xf393f34de076068cULL},
+-  {0x852228cu, 1, {0x3c}, {0x78}, 0x3cb180183b575878ULL},
+-  {0x85222a7u, 1, {0x3d}, {0x79}, 0x585096add6e63974ULL}
++  {0x3d1dd04u, 6, {0x8b,0x83,0x1c,0x0e,0x00,0x00}, {0}, 0xfe2b656f18419df0ULL},
++  {0x3fc24f1u, 7, {0x41,0x8b,0x86,0x04,0x02,0x00,0x00}, {0}, 0x1b3692430fbda83eULL},
++  {0x3d1dd80u, 6, {0x8b,0x80,0x14,0x06,0x00,0x00}, {0xb8,0xb8,0x0b,0x00,0x00,0x90}, 0x5758f3b32199e710ULL},
++  {0x409e2a1u, 8, {0xc5,0xfa,0x11,0x05,0x37,0x3d,0xa6,0x06}, {0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90}, 0x992260549292441dULL},
++  {0x43581aeu, 1, {0x3c}, {0x78}, 0x5e697c459bdd64fbULL},
++  {0x43581c8u, 1, {0x3d}, {0x79}, 0x132592cad1d3054cULL},
++  {0x84915ceu, 1, {0x3c}, {0x78}, 0x94a16d7911dceffaULL},
++  {0x84915e8u, 1, {0x3d}, {0x79}, 0x07924058134b3cf4ULL},
++  {0x849703cu, 1, {0x3c}, {0x78}, 0x6e908ef64446630aULL},
++  {0x8497057u, 1, {0x3d}, {0x79}, 0x7ad4a6051d8f3993ULL}
+ };
+ #define FPS_SITES (sizeof g_fps_sites / sizeof g_fps_sites[0])
+ static void u32le(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i)); }
+@@ -441,54 +441,54 @@ rollback:
+  * fica como esta. Grupo com bytes desconhecidos ou misturados: nao mexe. */
+ struct fix_site { uint32_t rva; uint8_t len; uint8_t orig[20], patch[20]; };
+ static const struct fix_site CLOSE_FIX[] = {
+-  {0x65742c0u, 7, {0x48,0x8d,0x9d,0x54,0xfe,0xff,0xff}, {0x31,0xdb,0xe9,0x49,0x04,0x00,0x00}},   /* lea rbx,[rbp-0x1ac] -> xor ebx,ebx; jmp */
++  {0x64884e0u, 7, {0x48,0x8d,0x9d,0x54,0xfe,0xff,0xff}, {0x31,0xdb,0xe9,0x49,0x04,0x00,0x00}},   /* lea rbx,[rbp-0x1ac] -> xor ebx,ebx; jmp */
+ };
+ /* Weather fix: HSgod's "Dynamic weather" (GTA VI FPS Unlocker, GPL-3.0; also in ps5-mvfg and, as the cycle part,
+  * VI-Patch's "Weather fix Classic"): CWeatherForecast::GetForecastForDate returns 0 (xor eax, eax; ret) so the broken
+  * 01.002.001 calendar forecast is skipped, and the weather cycle picks from all 181 of the game's cycles instead of
+- * the region's sunny list (the 7 edits in 0x14e7421..0x14e74a3). */
++ * the region's sunny list (the 7 edits in 0x14b8b01..0x14b8b83). */
+ #ifndef GK_WX_N
+ #define GK_WX_N 8
+ #endif
+ static const struct fix_site WEATHER_FIX[] = {
+-  {0x53bb0f0u, 3, {0x55,0x41,0x57}, {0x31,0xc0,0xc3}},
+-  {0x14e749fu, 4, {0x41,0x8b,0x0c,0x90}, {0x89,0xd1,0x66,0x90}},
+-  {0x14e744du, 3, {0x8d,0x42,0xff}, {0x8d,0x42,0x72}},
+-  {0x14e7445u, 4, {0x41,0x8b,0x04,0x90}, {0x89,0xd0,0x66,0x90}},
+-  {0x14e7439u, 5, {0x4c,0x8b,0x44,0xfe,0x08}, {0x0f,0x1f,0x44,0x00,0x00}},
+-  {0x14e7435u, 4, {0x41,0x89,0x57,0x08}, {0x0f,0x1f,0x40,0x00}},
+-  {0x14e742cu, 6, {0x44,0x0f,0xb7,0x4c,0xfe,0x10}, {0x41,0xb9,0xb5,0x00,0x00,0x00}},
+-  {0x14e7421u, 9, {0x48,0x8b,0x74,0xd6,0x08,0x48,0x8d,0x3c,0xbf}, {0x6b,0xc0,0x43,0x66,0x0f,0x1f,0x44,0x00,0x00}},
++  {0x529beb0u, 3, {0x55,0x41,0x57}, {0x31,0xc0,0xc3}},
++  {0x14b8b7fu, 4, {0x41,0x8b,0x0c,0x90}, {0x89,0xd1,0x66,0x90}},
++  {0x14b8b2du, 3, {0x8d,0x42,0xff}, {0x8d,0x42,0x72}},
++  {0x14b8b25u, 4, {0x41,0x8b,0x04,0x90}, {0x89,0xd0,0x66,0x90}},
++  {0x14b8b19u, 5, {0x4c,0x8b,0x44,0xfe,0x08}, {0x0f,0x1f,0x44,0x00,0x00}},
++  {0x14b8b15u, 4, {0x41,0x89,0x57,0x08}, {0x0f,0x1f,0x40,0x00}},
++  {0x14b8b0cu, 6, {0x44,0x0f,0xb7,0x4c,0xfe,0x10}, {0x41,0xb9,0xb5,0x00,0x00,0x00}},
++  {0x14b8b01u, 9, {0x48,0x8b,0x74,0xd6,0x08,0x48,0x8d,0x3c,0xbf}, {0x6b,0xc0,0x43,0x66,0x0f,0x1f,0x44,0x00,0x00}},
+ };
+-/* graficos para a frame gen (enderecos do GTA VI 01.002.001; so aplica se o original bater):
++/* graficos para a frame gen (enderecos do GTA VI 01.003.001; so aplica se o original bater):
+  *   motion blur desligado (o borrao estraga o quadro gerado), sombras e volumetricos mais leves (folga de GPU
+  *   para a frame gen manter os 30 FPS do jogo). Achados publicados pelo GTA VI FPS Unlocker (leomars32012-cyber). */
+ static const struct fix_site MB_FIX[] = {
+-  {0x4067792u, 6, {0x8a,0x80,0x28,0x05,0x00,0x00}, {0x30,0xc0,0x90,0x90,0x90,0x90}},   /* motion blur: mov al,[rax+0x528] -> xor al,al */
+-  {0x64bbf36u, 6, {0x8a,0x80,0x28,0x05,0x00,0x00}, {0x30,0xc0,0x90,0x90,0x90,0x90}},   /* motion blur (2o) */
++  {0x3f53ac2u, 6, {0x8a,0x80,0x28,0x05,0x00,0x00}, {0x30,0xc0,0x90,0x90,0x90,0x90}},   /* motion blur: mov al,[rax+0x528] -> xor al,al */
++  {0x63d20f6u, 6, {0x8a,0x80,0x28,0x05,0x00,0x00}, {0x30,0xc0,0x90,0x90,0x90,0x90}},   /* motion blur (2o) */
+ };
+ /* modo Performance (padrao; menu: Graphics): sombras e volumetricos mais leves. Native: como o jogo vem */
+ static const struct fix_site GFX_FIX[] = {
+-  {0x3f74417u, 6, {0x8b,0x83,0x64,0x0c,0x00,0x00}, {0xb8,0x01,0x00,0x00,0x00,0x90}},   /* sombras: mapa tier 1 (1280) */
+-  {0x3f741b9u, 6, {0x8b,0x83,0xa8,0x0d,0x00,0x00}, {0x31,0xc0,0x90,0x90,0x90,0x90}},   /* volumetricos (raymarch) tier 0 */
+-  {0x3f741c5u, 6, {0x8b,0x83,0xa4,0x0d,0x00,0x00}, {0x31,0xc0,0x90,0x90,0x90,0x90}},   /* volumetricos (luz) tier 0 */
++  {0x3d1e2d8u, 6, {0x8b,0x83,0x64,0x0c,0x00,0x00}, {0xb8,0x01,0x00,0x00,0x00,0x90}},   /* sombras: mapa tier 1 (1280) */
++  {0x3d1e06cu, 6, {0x8b,0x83,0xa8,0x0d,0x00,0x00}, {0x31,0xc0,0x90,0x90,0x90,0x90}},   /* volumetricos (raymarch) tier 0 */
++  {0x3d1e078u, 6, {0x8b,0x83,0xa4,0x0d,0x00,0x00}, {0x31,0xc0,0x90,0x90,0x90,0x90}},   /* volumetricos (luz) tier 0 */
+ };
+ #if !defined(LPZ_HEADLESS) || defined(LPZ_PERF_EXTRAS) || defined(LPZ_OPT_REFL)
+ static const struct fix_site LOW_REFL_MAP[] = {
+-  {0x3f73f11u, 7, {0x83,0xbb,0x88,0x0c,0x00,0x00,0x00}, {0x39,0xc0,0x90,0x90,0x90,0x90,0x90}}
++  {0x3d1ddc4u, 7, {0x83,0xbb,0x88,0x0c,0x00,0x00,0x00}, {0x39,0xc0,0x90,0x90,0x90,0x90,0x90}}
+ };
+ #endif
+ #if !defined(LPZ_HEADLESS) || defined(LPZ_PERF_EXTRAS) || defined(LPZ_OPT_BVH)
+ static const struct fix_site LOW_BVH[] = {
+-  {0x3f7444fu, 6, {0x8b,0x83,0xbc,0x0c,0x00,0x00}, {0x31,0xc0,0x90,0x90,0x90,0x90}}
++  {0x3d1e310u, 6, {0x8b,0x83,0xbc,0x0c,0x00,0x00}, {0x31,0xc0,0x90,0x90,0x90,0x90}}
+ };
+ #endif
+ /* TAA2U::Update. The tested release writes the fixed scale into both fields.
+  * The DRS profile preserves the game's original broadcast/store instructions
+  * and changes only the broadcast's RIP displacement to our state float.
+  * Runtime changes touch data only, never live executable instructions. */
+-static struct fix_site g_res_fix = {0x62eadc0u, 18,
+-  {0xc4,0xe2,0x79,0x18,0x05,0x23,0x0c,0x99,0x03,0xc5,0xf8,0x13,0x87,0x90,0x00,0x00,0x00,0xc3}, {0}};
++static struct fix_site g_res_fix = {0x61f98e0u, 18,
++  {0xc4,0xe2,0x79,0x18,0x05,0x1b,0x09,0x9e,0x03,0xc5,0xf8,0x13,0x87,0x90,0x00,0x00,0x00,0xc3}, {0}};
+ static int build_res_fix(int pct) {
+ #ifdef GK_DRS40
+   (void)pct;
+diff --git a/source/boot3/mkcave3.py b/source/boot3/mkcave3.py
+index 1cc58c2..836561d 100644
+--- a/source/boot3/mkcave3.py
++++ b/source/boot3/mkcave3.py
+@@ -1,5 +1,5 @@
+-"""LPZ boot3 - rotina que substitui a chamada do jogo a sceVideoOutRegisterBuffers2 (0x851e0d5): 3o buffer de tela.
+-Na 1a vez: se o jogo esta em HDR (byte de formato 24 em 0xE7BBA94, o mesmo que o jogo le logo antes do registro),
++"""LPZ boot3 - rotina que substitui a chamada do jogo a sceVideoOutRegisterBuffers2 (0x8492e85): 3o buffer de tela.
++Na 1a vez: se o jogo esta em HDR (byte de formato 24 em 0xE6D81B4, o mesmo que o jogo le logo antes do registro),
+ o bit 0 em STATE+0x24 autoriza um terceiro buffer do mesmo formato 10-bit do jogo (HDR experimental).
+ Sem o bit, HDR continua bloqueado. Em SDR: aloca e mapeia um buffer 4K (32 MiB), poe
+ na tabela do jogo logo apos os dele e registra count+1. Se o jogo registrar os seus buffers de novo, reusa o buffer
+@@ -12,13 +12,13 @@ Monta com o clang (sintaxe Intel);
+ enderecos absolutos (eboot em 0x400000)."""
+ import os, subprocess, tempfile
+ B = 0x400000
+-CAVE = B + 0x8f6bc00
+-STATE = B + 0xE7C6F80          # 0x80 bytes just below the frame-gen state page (0xE7C7000). Was 0xE7C7F00, where other game
++CAVE = B + 0x8ecbc00
++STATE = B + 0xE6E2F80          # 0x80 bytes just below the frame-gen state page (0xE6E3000). Was 0xE7C7F00, where other game
+                                # patches (ps-patch-system) keep an 8-byte record and overwrote ours (LPZ PR #12). boot3
+                                # checks the 0x80 bytes are zero before using them.
+-FMT = B + 0xE7BBA94            # formato dos buffers de tela do jogo: 28 SDR (8 bits), 24 HDR (10 bits)
+-REG2, ALLOC, MAP, DMSIZE = B + 0x8f678e0, B + 0x8f669f0, B + 0x8f66a10, B + 0x8f66a00
+-HOOK = B + 0x851e0d5
++FMT = B + 0xE6D81B4            # formato dos buffers de tela do jogo: 28 SDR (8 bits), 24 HDR (10 bits)
++REG2, ALLOC, MAP, DMSIZE = B + 0x8ec78d0, B + 0x8ec69d0, B + 0x8ec69f0, B + 0x8ec69e0
++HOOK = B + 0x8492e85
+ src = f"""
+ .intel_syntax noprefix
+ push rbp
+@@ -145,10 +145,8 @@ code = open(b, 'rb').read()
+ code += b'\xe9' + ((REG2 - (CAVE + len(code) + 5)) & 0xffffffff).to_bytes(4, 'little')   # jmp REG2
+ hook = b'\xe8' + ((CAVE - (HOOK + 5)) & 0xffffffff).to_bytes(4, 'little')                 # call CAVE
+ assert len(code) <= 0x400, len(code)                                                     # espaco livre ate o fim da pagina
+-old = open('cave_3buf.h').read()
+-assert ('CAVE_CALL[5] = {%s}' % ','.join(str(x) for x in hook)) in old, 'chamada diferente da versao anterior'
+ with open('cave.h', 'w', newline='\n') as f:
+     f.write('#define CAVE_ADDR %#xULL\n#define CAVE_STATE %#xULL\n#define CAVE_HOOK %#xULL\n' % (CAVE, STATE, HOOK))
+     f.write('static const uint8_t CAVE_CODE[%d] = {%s};\n' % (len(code), ','.join(str(x) for x in code)))
+-    f.write('static const uint8_t CAVE_CALL[5] = {%s};\nstatic const uint8_t CAVE_ORIG[5] = {0xe8, 0x06, 0x98, 0xa4, 0x00};\n' % ','.join(str(x) for x in hook))
++    f.write('static const uint8_t CAVE_CALL[5] = {%s};\nstatic const uint8_t CAVE_ORIG[5] = {0xe8, 0x46, 0x4a, 0xa3, 0x00};\n' % ','.join(str(x) for x in hook))
+ print(len(code), 'bytes; chamada', hook.hex())
+diff --git a/source/boot3/mktab.py b/source/boot3/mktab.py
+index 6ea046e..d211865 100644
+--- a/source/boot3/mktab.py
++++ b/source/boot3/mktab.py
+@@ -1,40 +1,40 @@
+-"""gk tab in GTA VI's own Settings menu (01.002.001), generated into gk_tab.h.
++"""gk tab in GTA VI's own Settings menu (01.003.001), generated into gk_tab.h.
+ 
+ Same engine mechanism VI-Patch 1.9 uses for its VI-PATCH tab (decoded from its patch bytes and the game code),
+ built from scratch with gk's own names, rows and memory, so both tabs can be loaded together:
+-  * text:   the game's text lookup (0x1f6b340, esi = joaat hash) returns our string objects. Hooked one instruction
+-            later than VI-Patch (0x1f6b348, after the prologue), so both lookups chain.
+-  * tab:    the tab bar builder calls the tab container's virtual add at 0x51d2085; our cave appends a tab object
+-            (game class, vtable 0xa0dd8c0) first. VI-Patch hooks the instruction before (0x51d207e).
+-  * rows:   after the settings registry is built (0x52bf075, one instruction after VI-Patch's 0x52bf070) our member
+-            descriptors are registered with 0x52c0010. Each member points to a row record (page, section, title,
++  * text:   the game's text lookup (0x1e19c40, esi = joaat hash) returns our string objects. Hooked one instruction
++            later than VI-Patch (0x1e19c48, after the prologue), so both lookups chain.
++  * tab:    the tab bar builder calls the tab container's virtual add at 0x50b18d4; our cave appends a tab object
++            (game class, vtable 0xa0392a0) first. VI-Patch hooks the instruction before (0x50b18cd).
++  * rows:   after the settings registry is built (0x519e175, one instruction after VI-Patch's 0x519e170) our member
++            descriptors are registered with 0x519f100. Each member points to a row record (page, section, title,
+             description, slider range) and to a u32 value in memory the game never uses. The launcher keeps the
+             values and /data/lpz/gk.txt in step.
+ Memory (page slack after the game's own sections, checked zero and unchanged at runtime, 2026-12-03):
+-  code   0x8f69380..0x8f69400 and 0x8f6b7d0..0x8f6b880 (.text slack; VI-Patch's caves are around, not here;
+-         gk's frame-gen blob ends at 0x8f6b7c9)
+-  rodata 0xa3eda40..0xa3f0000 (RELRO slack; gk's force120 symbols use 0xa3eda00..0xa3eda17)
+-  rw     0xe7c5500..0xe7c6000 (bss slack; VI-Patch starts at 0xe7c6000, gk's third-buffer record at 0xe7c6f80)
++  code   0x8ec9380..0x8ec9400 and 0x8ec9580..0x8ec96c0 (.text slack; VI-Patch's caves are around, not here;
++         gk's frame-gen blob ends at 0x8ecb7c9)
++  rodata 0xa349bc0..0xa34bf00 (RELRO slack; gk's force120 symbols use 0xa349ba0..0xa349bb7)
++  rw     0xe6e1e00..0xe6e2900 (bss slack; gk's third-buffer record at 0xe6e2f80)
+ """
+ import os, struct, subprocess, sys, tempfile
+ 
+ B = 0x400000
+-CODE_A, CODE_A_END = 0x8f69380, 0x8f69400
+-# Everything after gk's frame-gen blob (0x8f6b7c9) up to the page end is overwritten when the frame-gen process
++CODE_A, CODE_A_END = 0x8ec9380, 0x8ec9400
++# Everything after gk's frame-gen blob (0x8ecb7c9) up to the page end is overwritten when the frame-gen process
+ # injects the blob (found with ps5debug-NG 2026-12-04: the page then holds the injector's constant data), so all our
+-# code lives BEFORE the blob: after gk's force120 cave (0x8f69500 + 111) and below the blob at 0x8f6a600.
+-CODE_B, CODE_B_END = 0x8f69580, 0x8f69680
+-CODE_C, CODE_C_END = 0x8f69680, 0x8f696c0
+-RO, RO_END = 0xa3eda40, 0xa3eff00   # 0xa3eff00..: no-dark-edges constants (gk_patches.h)
+-RW, RW_END = 0xe7c5500, 0xe7c6000
++# code lives BEFORE the blob: after gk's force120 cave (0x8ec9500 + 111) and below the blob at 0x8eca600.
++CODE_B, CODE_B_END = 0x8ec9580, 0x8ec9680
++CODE_C, CODE_C_END = 0x8ec9680, 0x8ec96c0
++RO, RO_END = 0xa349bc0, 0xa34bf00
++RW, RW_END = 0xe6e1e00, 0xe6e2900
+ 
+ # game addresses (rva)
+-H_TEXT, H_TEXT_ORIG, TEXT_RESUME = 0x1f6b348, bytes.fromhex('4155415453'), 0x1f6b34d
+-H_TAB, H_TAB_ORIG = 0x51d2085, bytes.fromhex('ff9080000000')
+-H_ROWS, H_ROWS_ORIG = 0x52bf075, bytes.fromhex('418b94241c020000')
+-H_FLAG, H_FLAG_ORIG, H_FLAG_NEW = 0x52e964a, bytes.fromhex('b102'), bytes.fromhex('b100')
+-F_NEW, F_TABCTOR, F_ADDTAB, F_REGISTER = 0x6b700, 0xab31a0, 0x21c6600, 0x52c0010
+-VT_TAB, MEMBER_TYPE, PROVIDER_FN3, TAB_PTR0 = 0xa0dd8c0, 0xa291370, 0x1a1c230, 0xa0ccf00
++H_TEXT, H_TEXT_ORIG, TEXT_RESUME = 0x1e19c48, bytes.fromhex('4155415453'), 0x1e19c4d
++H_TAB, H_TAB_ORIG = 0x50b18d4, bytes.fromhex('ff9080000000')
++H_ROWS, H_ROWS_ORIG = 0x519e175, bytes.fromhex('418b94241c020000')
++H_FLAG, H_FLAG_ORIG, H_FLAG_NEW = 0x51c878a, bytes.fromhex('b102'), bytes.fromhex('b100')
++F_NEW, F_TABCTOR, F_ADDTAB, F_REGISTER = 0x15666c0, 0xaf1fd0, 0x1f8e580, 0x519f100
++VT_TAB, MEMBER_TYPE, TAB_PTR0 = 0xa0392a0, 0xa1ed460, 0xa0288e0
+ H_COMMON = 0xe4df46d5   # the game's own constant in tab records
+ 
+ 
+@@ -124,9 +124,9 @@ ro.put(tab_rec, q(abs_(TAB_PTR0)) + q(0) + q(0) + struct.pack('<IIII', PAGE, TAB
+ provider = ro.alloc(24)
+ # Attribute reader (member +0x58 = {vtable, row record}): the game asks it for row-record fields by the hash held in
+ # its own attribute-name globals and gets the field's address. Same 17 attributes and offsets as VI-Patch's.
+-ATTRS = [(0xe799360, 0x0), (0xe79935c, 0x8), (0xe799380, 0x10), (0xe799384, 0x14), (0xe799350, 0x18), (0xe556850, 0x20),
+-         (0xe799358, 0x24), (0xe5606e8, 0x28), (0xe5606f8, 0x2c), (0xe560708, 0x30), (0xe5606c8, 0x34), (0xe5606d8, 0x38),
+-         (0xe560718, 0x3c), (0xe75a7f0, 0x40), (0xe75a800, 0x44), (0xe7c4668, 0x48), (0xe79938c, 0x4c)]
++ATTRS = [(0xe6b5a80, 0x0), (0xe6b5a7c, 0x8), (0xe6b5aa0, 0x10), (0xe6b5aa4, 0x14), (0xe6b5a70, 0x18), (0xe472f20, 0x20),
++         (0xe6b5a78, 0x24), (0xe47cde0, 0x28), (0xe47cdf0, 0x2c), (0xe47ce00, 0x30), (0xe47cdc0, 0x34), (0xe47cdd0, 0x38),
++         (0xe47ce10, 0x3c), (0xe676ef8, 0x40), (0xe676f08, 0x44), (0xe6e0f28, 0x48), (0xe6b5aac, 0x4c)]
+ attr_tbl = ro.alloc(16 * (len(ATTRS) + 1))
+ ro.put(attr_tbl, b''.join(q(abs_(a)) + q(o) for a, o in ATTRS) + q(0) + q(0))
+ row_list = ro.alloc(8 * (len(ROWS) + 1))
+@@ -158,7 +158,7 @@ ro.put(row_list, b''.join(q(abs_(m)) for m in members) + q(0))
+ # --- code
+ ASM = {
+     CODE_A: f'''
+-gk_text:                       # 0x1f6b348, after the prologue push rbp/mov rbp,rsp/push r15/push r14
++gk_text:                       # 0x1e19c48, after the prologue push rbp/mov rbp,rsp/push r15/push r14
+     lea r10, [rip + TEXT_TBL]
+     mov r11d, dword ptr [r10]
+     add r10, 8
+@@ -178,7 +178,7 @@ gk_text:                       # 0x1f6b348, after the prologue push rbp/mov rbp,
+     push r12
+     push rbx
+     jmp TEXT_RESUME
+-gk_rows:                       # called from 0x52bf075 (replaces mov edx, [r12 + 0x21c])
++gk_rows:                       # called from 0x519e175 (replaces mov edx, [r12 + 0x21c])
+     push rbx
+     mov eax, dword ptr [r12 + 0x22c]
+     mov dword ptr [rip + HEAD + 0x10], eax
+@@ -215,6 +215,9 @@ gk_attr_find:                  # vtable +8: rdi = (vtable, row record), esi = at
+     ret
+ 8:  xor eax, eax
+     ret
++gk_attr_count:                 # vtable +0x10: how many attributes (the game's own readers return theirs the same way)
++    mov eax, 17
++    ret
+ ''',
+     CODE_B: f'''
+ gk_ret0:
+@@ -225,7 +228,7 @@ gk_getstr:
+     mov qword ptr [rdx + 0x18], rax
+     mov eax, 1
+     ret
+-gk_tab:                        # called from 0x51d2085 (replaces call [rax + 0x80], rax = [r13], rdi = r13)
++gk_tab:                        # called from 0x50b18d4 (replaces call [rax + 0x80], rax = [r13], rdi = r13)
+     push rbx
+     push r12
+     push r15
+@@ -284,7 +287,7 @@ assert len(code[CODE_A]) <= CODE_A_END - CODE_A, ('code A too big', len(code[COD
+ assert len(code[CODE_B]) <= CODE_B_END - CODE_B, ('code B too big', len(code[CODE_B]))
+ assert len(code[CODE_C]) <= CODE_C_END - CODE_C, ('code C too big', len(code[CODE_C]))
+ ro.put(text_vt, b''.join(q(abs_(labels['gk_getstr' if i == 2 else 'gk_ret0'])) for i in range(8)))
+-ro.put(provider, q(abs_(labels['gk_attr_has'])) + q(abs_(labels['gk_attr_find'])) + q(abs_(PROVIDER_FN3)))
++ro.put(provider, q(abs_(labels['gk_attr_has'])) + q(abs_(labels['gk_attr_find'])) + q(abs_(labels['gk_attr_count'])))
+ 
+ 
+ def rel(op, at, to, n):
+diff --git a/source/mihawk/blob.c b/source/mihawk/blob.c
+index e86efc2..5e7d145 100644
+--- a/source/mihawk/blob.c
++++ b/source/mihawk/blob.c
+@@ -1,4 +1,4 @@
+-/* Menoli mihawk - rotina injetada no gancho do flip (0x852213b).
++/* Menoli mihawk - rotina injetada no gancho do flip (0x8496eeb).
+  * O injetor monta tudo (codigo, pesos, descritores e as listas de comandos prontas) na
+  * memoria que esta rotina aloca. Aqui so:
+  *   modo 1 (foto):    envia a lista "foto" uma vez com sceAgcDriverSubmitDcb;
+@@ -191,9 +191,9 @@ void *mh_flip(void *dcb, int handle, int idx, unsigned mode, int64_t arg) {
+      * Stop before submitting a list that still points at the old allocation.
+      * This is intentionally one-way for the rest of this game session. */
+     if (s->stage == 5 && !s->req_stop &&
+-        (*(volatile uint32_t *)(0x400000ULL + 0xE3BDD40) != 0 ||
+-         *(volatile uint64_t *)(0x400000ULL + 0xE3BEE20) != s->display_buf0 ||
+-         *(volatile uint64_t *)(0x400000ULL + 0xE3BEE40) != s->display_buf1 ||
++        (*(volatile uint32_t *)(0x400000ULL + 0xE2DA3C0) != 0 ||
++         *(volatile uint64_t *)(0x400000ULL + 0xE2DB4A0) != s->display_buf0 ||
++         *(volatile uint64_t *)(0x400000ULL + 0xE2DB4C0) != s->display_buf1 ||
+          *(volatile uint32_t *)(MH_CAVE_STATE + 0x30) != s->display_reg_count ||
+          *(volatile uint32_t *)MH_CAVE_STATE != 2 ||
+          *(volatile uint8_t *)MH_FMT_ADDR != s->fmt)) {
+@@ -239,7 +239,8 @@ void *mh_flip(void *dcb, int handle, int idx, unsigned mode, int64_t arg) {
+           s->ring[r].wait_us = waited; s->ring[r].pend_after = pend;
+         }
+         int want = s->fg_on ? 1 : 2;                 /* frame gen: trocas a 60 Hz; sem: 30 Hz (como o jogo) */
+-        if (s->fn_fliprate && s->rate_mode != want) { s->rc_rate = ((fn_rate_t)s->fn_fliprate)(handle, want == 1 ? 0 : 1); s->rate_mode = want; s->rate_set = 1; }
++        /* the game can set its own rate again while playing (40 Hz: images held 25 ms, 20 real FPS): repeat ours now and then */
++        if (s->fn_fliprate && (s->rate_mode != want || (want == 1 && (s->calls & 31) == 0))) { s->rc_rate = ((fn_rate_t)s->fn_fliprate)(handle, want == 1 ? 0 : 1); s->rate_mode = want; s->rate_set = 1; }
+         if (s->fg_on) {
+           if (late && s->gen_idx2 >= 0 && idx >= 0 && idx <= 1 && s->dbl_words[idx] && mh_live(s, (struct agc_cb *)dcb, idx, handle, 0, 1)) {
+             s->gen_frames += 2; s->dbl_frames++; s->dbl_acc -= (int64_t)s->dbl_ticks;
+diff --git a/source/mihawk/blob.ld b/source/mihawk/blob.ld
+index ea21339..553fcbb 100644
+--- a/source/mihawk/blob.ld
++++ b/source/mihawk/blob.ld
+@@ -1 +1 @@
+-SECTIONS { . = 0x936A600; .text : { *(.text.entry) *(.text.pad) *(.text .text.*) } .rodata : { *(.rodata .rodata.*) } /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) } }
++SECTIONS { . = 0x92CA600; .text : { *(.text.entry) *(.text.pad) *(.text .text.*) } .rodata : { *(.rodata .rodata.*) } /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) } }
+diff --git a/source/mihawk/blob_bin.h b/source/mihawk/blob_bin.h
+index 9cfbcb8..2ee8872 100644
+--- a/source/mihawk/blob_bin.h
++++ b/source/mihawk/blob_bin.h
+@@ -1 +1 @@
+-static const unsigned char BLOB[4553] = {85,72,137,229,65,87,65,86,65,85,65,84,83,72,129,236,168,0,0,0,72,255,4,37,72,112,188,14,72,184,77,77,69,78,79,76,48,56,72,57,4,37,0,112,188,14,15,133,37,2,0,0,139,4,37,240,121,188,14,133,192,15,133,22,2,0,0,139,4,37,112,112,188,14,133,192,15,132,124,1,0,0,131,248,3,15,132,217,0,0,0,131,248,5,15,133,230,0,0,0,131,60,37,116,112,188,14,0,15,133,2,1,0,0,131,60,37,64,221,123,14,0,15,133,122,1,0,0,72,139,4,37,32,238,123,14,72,59,4,37,216,121,188,14,15,133,100,1,0,0,72,139,4,37,64,238,123,14,72,59,4,37,224,121,188,14,15,133,78,1,0,0,139,4,37,176,111,188,14,59,4,37,232,121,188,14,15,133,58,1,0,0,139,4,37,128,111,188,14,131,248,2,15,133,42,1,0,0,15,182,4,37,148,186,187,14,57,4,37,148,112,188,14,15,133,21,1,0,0,72,137,125,192,65,137,247,137,85,208,137,77,204,76,137,69,184,139,4,37,0,113,188,14,59,4,37,4,113,188,14,116,5,232,197,8,0,0,131,60,37,120,112,188,14,1,15,133,89,1,0,0,232,50,9,0,0,76,139,69,184,139,77,204,139,85,208,68,137,254,72,139,125,192,233,37,1,0,0,68,139,12,37,0,113,188,14,68,59,12,37,4,113,188,14,15,133,154,0,0,0,131,60,37,116,112,188,14,0,15,132,1,1,0,0,131,192,3,131,248,9,15,135,245,0,0,0,65,185,65,2,0,0,65,15,163,193,15,131,229,0,0,0,131,60,37,8,120,188,14,1,15,133,156,0,0,0,72,139,4,37,32,113,188,14,72,133,192,15,132,139,0,0,0,72,137,251,137,247,65,137,246,190,1,0,0,0,77,137,199,65,137,205,65,137,212,255,208,72,137,223,68,137,246,68,137,226,68,137,233,77,137,248,137,4,37,48,113,188,14,199,4,37,8,120,188,14,2,0,0,0,235,80,76,137,195,65,137,204,65,137,214,65,137,245,73,137,255,232,158,6,0,0,235,102,76,137,195,65,137,204,65,137,214,65,137,245,73,137,255,232,216,7,0,0,235,80,199,4,37,236,121,188,14,1,0,0,0,199,4,37,116,112,188,14,1,0,0,0,131,60,37,8,120,188,14,1,15,132,100,255,255,255,139,4,37,124,112,188,14,68,141,72,1,68,137,12,37,124,112,188,14,131,248,7,124,35,76,137,195,65,137,204,65,137,214,65,137,245,73,137,255,232,6,15,0,0,76,137,255,68,137,238,68,137,242,68,137,225,73,137,216,255,20,37,48,112,188,14,72,129,196,168,0,0,0,91,65,92,65,93,65,94,65,95,93,195,72,131,60,37,168,113,188,14,0,15,132,121,1,0,0,72,199,133,48,255,255,255,0,0,0,0,72,199,133,56,255,255,255,0,0,0,0,72,199,133,64,255,255,255,0,0,0,0,72,199,133,72,255,255,255,0,0,0,0,72,199,133,80,255,255,255,0,0,0,0,72,199,133,88,255,255,255,0,0,0,0,72,199,133,96,255,255,255,0,0,0,0,72,199,133,104,255,255,255,0,0,0,0,72,199,133,112,255,255,255,0,0,0,0,72,199,133,120,255,255,255,0,0,0,0,72,199,69,128,0,0,0,0,72,199,69,136,0,0,0,0,72,199,69,144,0,0,0,0,72,199,69,152,0,0,0,0,72,199,69,160,0,0,0,0,72,199,69,168,0,0,0,0,15,49,65,137,213,137,195,72,141,181,48,255,255,255,68,137,255,255,20,37,168,113,188,14,139,4,37,176,113,188,14,141,72,1,137,12,37,176,113,188,14,137,198,131,230,31,73,193,229,32,137,217,76,9,233,255,200,131,224,31,72,141,4,64,193,224,4,72,139,144,224,113,188,14,72,141,28,118,193,227,4,72,137,139,224,113,188,14,72,139,133,48,255,255,255,72,137,131,232,113,188,14,72,139,133,64,255,255,255,72,137,131,240,113,188,14,72,139,133,96,255,255,255,137,131,4,114,188,14,72,193,232,32,137,131,248,113,188,14,139,181,104,255,255,255,137,179,252,113,188,14,139,117,208,137,179,0,114,188,14,131,60,37,204,121,188,14,0,116,58,72,139,52,37,144,121,188,14,139,60,37,4,120,188,14,72,133,246,116,45,72,133,210,116,40,133,255,116,58,72,41,209,72,141,20,54,72,141,60,82,72,57,249,126,84,49,201,235,91,198,69,215,1,233,232,1,0,0,139,60,37,4,120,188,14,72,199,4,37,152,121,188,14,0,0,0,0,198,69,215,1,133,255,117,126,235,12,72,199,4,37,152,121,188,14,0,0,0,0,139,12,37,192,113,188,14,137,202,255,193,193,233,31,68,141,36,10,65,255,196,65,209,252,198,69,215,1,235,90,72,41,209,72,3,12,37,152,121,188,14,72,57,209,72,137,215,72,15,76,249,72,247,218,72,57,215,72,15,79,215,72,141,12,118,72,141,52,118,72,131,198,3,72,133,201,72,15,73,241,72,193,254,2,198,69,215,1,72,57,242,126,11,57,4,37,208,121,188,14,15,146,69,215,72,137,20,37,152,121,188,14,68,139,36,37,192,113,188,14,72,129,195,224,113,188,14,49,201,69,133,228,15,142,47,1,0,0,72,131,60,37,184,113,188,14,0,15,132,32,1,0,0,131,60,37,8,120,188,14,0,15,132,18,1,0,0,65,57,196,15,141,9,1,0,0,69,49,246,76,141,173,48,255,255,255,191,244,1,0,0,255,20,37,184,113,188,14,72,199,133,48,255,255,255,0,0,0,0,72,199,133,56,255,255,255,0,0,0,0,72,199,133,64,255,255,255,0,0,0,0,72,199,133,72,255,255,255,0,0,0,0,72,199,133,80,255,255,255,0,0,0,0,72,199,133,88,255,255,255,0,0,0,0,72,199,133,96,255,255,255,0,0,0,0,72,199,133,104,255,255,255,0,0,0,0,72,199,133,112,255,255,255,0,0,0,0,72,199,133,120,255,255,255,0,0,0,0,72,199,69,128,0,0,0,0,72,199,69,136,0,0,0,0,72,199,69,144,0,0,0,0,72,199,69,152,0,0,0,0,72,199,69,160,0,0,0,0,72,199,69,168,0,0,0,0,68,137,255,76,137,238,255,20,37,168,113,188,14,139,133,100,255,255,255,73,141,142,244,1,0,0,65,57,196,125,16,65,129,254,76,154,0,0,73,137,206,15,130,39,255,255,255,72,255,4,37,200,113,188,14,72,1,12,37,208,113,188,14,141,145,12,254,255,255,129,250,75,154,0,0,118,8,72,255,4,37,216,113,188,14,137,75,40,137,67,44,139,4,37,4,120,188,14,49,219,131,248,1,131,211,1,72,139,12,37,32,113,188,14,72,133,201,116,54,57,28,37,8,120,188,14,116,45,49,246,133,192,64,15,148,198,68,137,255,255,209,137,4,37,44,113,188,14,137,28,37,8,120,188,14,199,4,37,40,113,188,14,1,0,0,0,139,4,37,4,120,188,14,133,192,116,115,128,125,215,0,139,117,208,15,132,165,0,0,0,72,139,93,192,72,137,223,68,137,250,49,201,69,49,192,232,94,4,0,0,72,137,223,68,137,254,139,85,208,133,192,76,139,69,184,139,77,204,15,132,223,251,255,255,72,255,4,37,80,112,188,14,139,20,37,8,113,188,14,72,139,125,192,68,137,254,139,77,204,76,139,69,184,255,20,37,48,112,188,14,72,139,125,192,68,137,254,139,85,208,139,77,204,76,139,69,184,233,165,251,255,255,76,139,101,192,76,137,231,139,93,208,137,222,68,137,250,185,1,0,0,0,69,49,192,232,240,3,0,0,76,137,231,68,137,254,137,218,133,192,76,139,69,184,139,77,204,15,132,114,251,255,255,255,4,37,96,120,188,14,233,102,251,255,255,131,254,1,15,143,82,255,255,255,139,4,37,200,121,188,14,9,240,15,136,67,255,255,255,137,240,131,60,133,160,121,188,14,0,15,132,51,255,255,255,72,139,125,192,68,137,250,49,201,65,184,1,0,0,0,232,145,3,0,0,139,117,208,133,192,15,132,20,255,255,255,72,131,4,37,80,112,188,14,2,255,4,37,212,121,188,14,72,139,4,37,144,121,188,14,72,41,4,37,152,121,188,14,139,20,37,8,113,188,14,76,139,101,192,76,137,231,68,137,254,68,139,109,204,68,137,233,72,139,93,184,73,137,216,255,20,37,48,112,188,14,139,20,37,200,121,188,14,76,137,231,68,137,254,68,137,233,73,137,216,255,20,37,48,112,188,14,76,137,231,68,137,254,139,85,208,68,137,233,233,171,250,255,255,204,204,204,204,204,85,72,137,229,83,80,72,137,243,255,20,37,224,119,188,14,137,4,37,252,119,188,14,133,192,15,149,193,72,133,219,15,148,194,8,202,15,133,159,0,0,0,139,11,137,12,37,232,119,188,14,9,12,37,240,119,188,14,255,4,37,236,119,188,14,15,182,83,4,136,20,37,0,120,188,14,15,182,83,5,136,20,37,1,120,188,14,15,182,83,6,136,20,37,2,120,188,14,15,182,83,7,136,20,37,3,120,188,14,131,60,37,244,119,188,14,0,117,54,139,52,37,12,120,188,14,133,246,64,15,149,199,137,202,247,210,133,242,64,15,148,198,64,132,247,117,26,139,52,37,16,120,188,14,133,246,64,15,149,199,133,242,15,148,194,64,32,250,128,250,1,117,28,129,225,0,0,0,128,137,11,199,67,4,128,128,128,128,102,199,67,8,0,0,255,4,37,248,119,188,14,72,131,196,8,91,93,195,199,4,37,112,112,188,14,1,0,0,0,15,182,4,37,148,186,187,14,137,4,37,148,112,188,14,131,200,4,131,248,28,15,133,229,0,0,0,85,72,137,229,83,72,131,236,24,255,20,37,8,112,188,14,72,199,69,240,0,0,0,0,72,139,20,37,64,112,188,14,76,141,77,240,185,0,0,32,0,49,255,72,137,198,65,184,12,0,0,0,255,20,37,16,112,188,14,137,4,37,128,112,188,14,76,139,69,240,76,137,4,37,152,112,188,14,133,192,15,136,155,0,0,0,72,199,69,232,0,0,0,0,72,139,52,37,64,112,188,14,72,141,125,232,65,185,0,0,32,0,186,51,0,0,0,49,201,255,20,37,24,112,188,14,137,4,37,132,112,188,14,72,139,77,232,72,137,12,37,160,112,188,14,133,192,120,105,187,3,0,0,0,190,0,0,16,0,49,255,186,3,0,0,0,185,2,16,0,0,65,184,255,255,255,255,69,49,201,255,20,37,216,112,188,14,72,137,4,37,224,112,188,14,72,255,200,72,131,248,254,114,74,199,4,37,232,112,188,14,255,255,255,255,72,199,4,37,224,112,188,14,0,0,0,0,235,49,199,4,37,112,112,188,14,252,255,255,255,195,199,4,37,112,112,188,14,255,255,255,255,235,31,72,139,125,240,72,139,52,37,64,112,188,14,255,20,37,40,112,188,14,187,254,255,255,255,137,28,37,112,112,188,14,72,131,196,24,91,93,195,102,15,31,68,0,0,85,72,137,229,72,139,4,37,224,112,188,14,72,133,192,116,91,72,139,20,37,248,112,188,14,72,129,250,0,0,16,0,119,74,72,139,12,37,240,112,188,14,72,141,52,17,72,59,52,37,64,112,188,14,119,52,72,131,250,8,114,46,72,3,12,37,160,112,188,14,49,210,15,31,132,0,0,0,0,0,72,139,52,208,72,137,52,209,72,255,194,72,139,52,37,248,112,188,14,72,193,238,3,72,57,242,114,228,139,4,37,0,113,188,14,137,4,37,4,113,188,14,93,195,15,31,64,0,85,72,137,229,72,131,236,16,72,139,4,37,160,112,188,14,72,139,12,37,56,120,188,14,72,1,200,72,5,0,0,1,0,72,137,69,240,139,4,37,176,112,188,14,137,69,248,199,69,252,0,0,0,0,72,141,125,240,255,20,37,56,112,188,14,137,4,37,136,112,188,14,49,201,133,192,15,148,193,141,4,201,131,192,253,137,4,37,112,112,188,14,72,131,196,16,93,195,102,102,102,102,102,46,15,31,132,0,0,0,0,0,85,72,137,229,65,87,65,86,65,85,65,84,83,72,131,236,56,131,254,2,114,15,72,255,4,37,104,112,188,14,49,192,233,52,3,0,0,65,188,244,121,188,14,72,139,4,37,64,120,188,14,72,3,4,37,160,112,188,14,65,185,1,0,0,0,102,102,102,102,102,102,46,15,31,132,0,0,0,0,0,79,139,84,204,248,78,137,84,200,248,79,139,20,204,78,137,20,200,73,131,193,2,73,131,249,99,117,228,133,201,116,11,139,28,37,80,120,188,14,1,243,235,43,68,139,20,37,72,120,188,14,65,131,250,1,65,131,210,0,139,4,37,76,120,188,14,65,137,209,49,210,65,247,242,137,211,68,137,202,68,15,175,214,68,1,211,49,192,131,251,7,15,135,168,2,0,0,69,133,192,65,137,247,79,141,76,188,172,65,137,219,79,141,148,156,180,246,255,255,77,15,69,209,69,139,42,77,133,237,15,132,130,2,0,0,76,137,93,160,76,139,119,16,77,133,246,15,132,105,2,0,0,76,139,79,24,77,133,201,15,132,92,2,0,0,76,139,31,77,57,222,65,15,147,194,77,57,206,76,137,117,208,65,15,150,198,69,132,214,76,139,117,208,15,132,58,2,0,0,131,60,37,48,121,188,14,0,77,137,202,15,133,199,0,0,0,76,137,28,37,176,120,188,14,76,139,87,8,76,137,20,37,184,120,188,14,76,139,87,16,76,137,20,37,192,120,188,14,76,139,87,24,76,137,20,37,200,120,188,14,76,139,95,32,76,137,28,37,208,120,188,14,76,139,95,40,76,137,28,37,216,120,188,14,76,139,95,48,76,137,28,37,224,120,188,14,76,139,95,56,76,137,28,37,232,120,188,14,76,139,95,64,76,137,28,37,240,120,188,14,76,139,95,72,76,137,28,37,248,120,188,14,76,139,95,80,76,137,28,37,0,121,188,14,76,139,95,88,76,137,28,37,8,121,188,14,76,139,95,96,76,137,28,37,16,121,188,14,76,139,95,104,76,137,28,37,24,121,188,14,76,139,95,112,76,137,28,37,32,121,188,14,76,139,95,120,76,137,28,37,40,121,188,14,199,4,37,48,121,188,14,1,0,0,0,76,137,85,184,77,41,241,73,193,249,2,77,137,203,73,193,235,10,65,131,251,15,65,190,15,0,0,0,69,15,66,243,67,255,132,180,112,254,255,255,68,139,28,37,164,120,188,14,77,133,219,116,5,77,57,217,115,8,68,137,12,37,164,120,188,14,69,49,219,69,133,192,65,15,149,195,131,60,37,88,120,188,14,0,65,190,4,0,0,0,69,15,68,245,65,193,227,5,69,1,243,68,139,52,37,168,120,188,14,69,133,246,65,186,0,2,0,0,69,15,69,214,69,1,218,65,131,194,32,76,137,85,176,77,57,209,15,131,166,0,0,0,131,60,37,52,121,188,14,0,15,132,152,0,0,0,76,139,95,32,76,139,79,40,77,141,147,0,0,192,255,73,129,250,0,0,0,9,65,15,146,194,77,133,201,65,15,149,198,69,32,214,65,128,254,1,117,110,255,4,37,56,121,188,14,72,137,125,208,72,139,125,208,137,117,200,72,139,117,176,137,85,196,76,137,202,137,77,184,68,137,69,204,65,255,211,49,192,139,85,196,139,117,200,68,139,69,204,139,77,184,72,139,125,208,76,139,119,16,77,133,246,116,90,76,139,87,24,77,133,210,116,81,77,57,214,119,43,76,59,55,114,38,77,137,209,77,41,241,73,193,249,2,76,59,77,176,114,22,255,4,37,60,121,188,14,235,13,76,139,85,184,77,133,210,76,139,117,208,116,33,77,57,214,119,28,76,59,55,114,23,77,41,242,73,193,250,2,76,59,85,176,115,33,72,255,4,37,88,112,188,14,235,8,72,255,4,37,96,112,188,14,72,131,196,56,91,65,92,65,93,65,94,65,95,93,195,133,201,65,15,149,193,76,137,117,168,72,139,4,37,16,113,188,14,72,133,192,65,15,148,194,69,8,202,116,30,76,137,240,69,133,192,15,132,218,0,0,0,76,137,117,208,193,230,16,65,185,136,121,188,14,233,215,0,0,0,137,117,200,68,137,69,204,137,77,184,72,137,125,208,68,139,4,37,8,113,188,14,72,141,125,168,190,32,0,0,0,137,209,49,210,137,77,196,255,208,137,4,37,12,113,188,14,133,192,117,16,72,139,69,168,73,141,142,128,0,0,0,72,57,200,116,15,72,255,4,37,24,113,188,14,49,192,233,99,255,255,255,72,137,77,176,68,139,69,204,69,133,192,72,139,125,208,139,77,184,116,98,68,139,4,37,200,121,188,14,72,141,125,168,190,32,0,0,0,49,210,139,77,196,255,20,37,16,113,188,14,139,117,200,68,139,69,204,139,77,184,72,139,125,208,133,192,15,148,194,72,139,69,168,77,141,142,0,1,0,0,76,57,200,65,15,148,193,68,132,202,15,133,61,255,255,255,72,255,4,37,24,113,188,14,72,139,69,176,72,137,71,16,49,192,233,237,254,255,255,76,137,117,208,193,227,15,65,185,56,120,188,14,137,222,137,242,72,3,20,37,160,112,188,14,73,3,17,131,60,37,88,120,188,14,0,72,137,214,72,15,68,240,117,110,69,137,233,65,131,225,3,65,131,253,4,115,5,69,49,210,235,66,69,137,235,65,131,227,252,72,141,90,12,69,49,210,70,139,116,147,244,70,137,52,144,70,139,116,147,248,70,137,116,144,4,70,139,116,147,252,70,137,116,144,8,70,139,52,147,70,137,116,144,12,73,131,194,4,77,57,211,117,209,77,133,201,116,26,78,141,28,144,78,141,20,146,49,219,69,139,52,154,69,137,52,155,72,255,195,73,57,217,117,240,73,193,231,4,69,49,201,69,133,192,65,15,149,193,79,141,92,60,180,76,139,85,160,79,141,20,82,79,141,148,148,84,247,255,255,77,15,69,211,73,131,193,3,69,49,219,235,8,73,255,195,77,57,217,116,60,67,139,28,154,72,133,219,116,239,68,141,123,2,69,57,239,115,230,68,139,52,37,60,113,188,14,68,137,52,158,68,139,52,37,64,113,188,14,255,195,68,137,52,158,139,28,37,56,113,188,14,69,137,254,66,137,28,182,235,188,69,133,192,76,139,93,208,116,71,133,201,117,7,255,4,37,76,120,188,14,131,60,37,88,120,188,14,0,15,132,183,0,0,0,15,174,248,72,139,69,168,199,0,0,63,2,192,137,80,4,72,193,234,32,15,183,202,137,72,8,65,129,205,0,0,128,0,68,137,104,12,72,131,192,16,233,141,0,0,0,76,139,69,160,71,139,132,132,32,254,255,255,77,133,192,116,17,69,57,232,115,12,68,139,12,37,52,120,188,14,70,137,12,134,76,139,69,160,71,139,132,196,76,255,255,255,77,133,192,116,134,76,139,77,160,71,139,140,204,80,255,255,255,65,131,249,2,15,130,112,255,255,255,71,141,20,1,69,57,234,15,135,99,255,255,255,131,60,37,88,120,188,14,0,15,133,85,255,255,255,133,201,117,65,131,60,37,128,121,188,14,0,116,55,199,4,37,128,121,188,14,0,0,0,0,255,4,37,132,121,188,14,233,52,255,255,255,74,141,4,168,72,137,71,16,76,41,216,72,193,232,2,137,4,37,200,112,188,14,184,1,0,0,0,233,229,252,255,255,65,193,225,16,65,129,193,0,0,254,63,65,129,201,0,16,0,192,70,137,12,134,233,245,254,255,255,144,85,72,137,229,72,139,60,37,224,112,188,14,72,133,255,116,31,190,0,0,16,0,255,20,37,32,112,188,14,137,4,37,236,112,188,14,72,199,4,37,224,112,188,14,0,0,0,0,72,139,52,37,64,112,188,14,72,139,60,37,160,112,188,14,255,20,37,32,112,188,14,137,4,37,140,112,188,14,72,139,52,37,64,112,188,14,72,139,60,37,152,112,188,14,255,20,37,40,112,188,14,137,4,37,144,112,188,14,199,4,37,112,112,188,14,9,0,0,0,93,195};
++static const unsigned char BLOB[4537] = {85,72,137,229,65,87,65,86,65,85,65,84,83,72,129,236,168,0,0,0,72,255,4,37,72,48,174,14,72,184,77,77,69,78,79,76,48,56,72,57,4,37,0,48,174,14,15,133,37,2,0,0,139,4,37,240,57,174,14,133,192,15,133,22,2,0,0,139,4,37,112,48,174,14,133,192,15,132,124,1,0,0,131,248,3,15,132,217,0,0,0,131,248,5,15,133,230,0,0,0,131,60,37,116,48,174,14,0,15,133,2,1,0,0,131,60,37,192,163,109,14,0,15,133,122,1,0,0,72,139,4,37,160,180,109,14,72,59,4,37,216,57,174,14,15,133,100,1,0,0,72,139,4,37,192,180,109,14,72,59,4,37,224,57,174,14,15,133,78,1,0,0,139,4,37,176,47,174,14,59,4,37,232,57,174,14,15,133,58,1,0,0,139,4,37,128,47,174,14,131,248,2,15,133,42,1,0,0,15,182,4,37,180,129,173,14,57,4,37,148,48,174,14,15,133,21,1,0,0,72,137,125,192,65,137,247,137,85,208,137,77,204,76,137,69,184,139,4,37,0,49,174,14,59,4,37,4,49,174,14,116,5,232,213,8,0,0,131,60,37,120,48,174,14,1,15,133,89,1,0,0,232,66,9,0,0,76,139,69,184,139,77,204,139,85,208,68,137,254,72,139,125,192,233,37,1,0,0,68,139,12,37,0,49,174,14,68,59,12,37,4,49,174,14,15,133,154,0,0,0,131,60,37,116,48,174,14,0,15,132,1,1,0,0,131,192,3,131,248,9,15,135,245,0,0,0,65,185,65,2,0,0,65,15,163,193,15,131,229,0,0,0,131,60,37,8,56,174,14,1,15,133,156,0,0,0,72,139,4,37,32,49,174,14,72,133,192,15,132,139,0,0,0,72,137,251,137,247,65,137,246,190,1,0,0,0,77,137,199,65,137,205,65,137,212,255,208,72,137,223,68,137,246,68,137,226,68,137,233,77,137,248,137,4,37,48,49,174,14,199,4,37,8,56,174,14,2,0,0,0,235,80,76,137,195,65,137,204,65,137,214,65,137,245,73,137,255,232,174,6,0,0,235,102,76,137,195,65,137,204,65,137,214,65,137,245,73,137,255,232,232,7,0,0,235,80,199,4,37,236,57,174,14,1,0,0,0,199,4,37,116,48,174,14,1,0,0,0,131,60,37,8,56,174,14,1,15,132,100,255,255,255,139,4,37,124,48,174,14,68,141,72,1,68,137,12,37,124,48,174,14,131,248,7,124,35,76,137,195,65,137,204,65,137,214,65,137,245,73,137,255,232,246,14,0,0,76,137,255,68,137,238,68,137,242,68,137,225,73,137,216,255,20,37,48,48,174,14,72,129,196,168,0,0,0,91,65,92,65,93,65,94,65,95,93,195,72,131,60,37,168,49,174,14,0,15,132,123,1,0,0,72,199,133,48,255,255,255,0,0,0,0,72,199,133,56,255,255,255,0,0,0,0,72,199,133,64,255,255,255,0,0,0,0,72,199,133,72,255,255,255,0,0,0,0,72,199,133,80,255,255,255,0,0,0,0,72,199,133,88,255,255,255,0,0,0,0,72,199,133,96,255,255,255,0,0,0,0,72,199,133,104,255,255,255,0,0,0,0,72,199,133,112,255,255,255,0,0,0,0,72,199,133,120,255,255,255,0,0,0,0,72,199,69,128,0,0,0,0,72,199,69,136,0,0,0,0,72,199,69,144,0,0,0,0,72,199,69,152,0,0,0,0,72,199,69,160,0,0,0,0,72,199,69,168,0,0,0,0,15,49,65,137,213,137,195,72,141,181,48,255,255,255,68,137,255,255,20,37,168,49,174,14,139,4,37,176,49,174,14,141,72,1,137,12,37,176,49,174,14,137,198,131,230,31,73,193,229,32,137,217,76,9,233,255,200,131,224,31,72,141,4,64,193,224,4,72,139,144,224,49,174,14,72,141,28,118,137,223,193,231,4,72,137,143,224,49,174,14,72,139,133,48,255,255,255,72,137,135,232,49,174,14,72,139,133,64,255,255,255,72,137,135,240,49,174,14,72,139,133,96,255,255,255,137,135,4,50,174,14,72,193,232,32,137,135,248,49,174,14,139,181,104,255,255,255,137,183,252,49,174,14,139,117,208,137,183,0,50,174,14,131,60,37,204,57,174,14,0,116,58,72,139,52,37,144,57,174,14,139,60,37,4,56,174,14,72,133,246,116,45,72,133,210,116,40,133,255,116,58,72,41,209,72,141,20,54,72,141,60,82,72,57,249,126,84,49,201,235,91,198,69,215,1,233,235,1,0,0,139,60,37,4,56,174,14,72,199,4,37,152,57,174,14,0,0,0,0,198,69,215,1,133,255,117,126,235,12,72,199,4,37,152,57,174,14,0,0,0,0,139,12,37,192,49,174,14,137,202,255,194,193,234,31,68,141,36,17,65,255,196,65,209,252,198,69,215,1,235,90,72,41,209,72,3,12,37,152,57,174,14,72,57,209,72,137,215,72,15,76,249,72,247,218,72,57,215,72,15,79,215,72,141,12,118,72,141,52,118,72,131,198,3,72,133,201,72,15,73,241,72,193,254,2,198,69,215,1,72,57,242,126,11,57,4,37,208,57,174,14,15,146,69,215,72,137,20,37,152,57,174,14,68,139,36,37,192,49,174,14,49,201,69,133,228,15,142,47,1,0,0,72,131,60,37,184,49,174,14,0,15,132,32,1,0,0,131,60,37,8,56,174,14,0,15,132,18,1,0,0,65,57,196,15,141,9,1,0,0,69,49,246,76,141,173,48,255,255,255,191,244,1,0,0,255,20,37,184,49,174,14,72,199,133,48,255,255,255,0,0,0,0,72,199,133,56,255,255,255,0,0,0,0,72,199,133,64,255,255,255,0,0,0,0,72,199,133,72,255,255,255,0,0,0,0,72,199,133,80,255,255,255,0,0,0,0,72,199,133,88,255,255,255,0,0,0,0,72,199,133,96,255,255,255,0,0,0,0,72,199,133,104,255,255,255,0,0,0,0,72,199,133,112,255,255,255,0,0,0,0,72,199,133,120,255,255,255,0,0,0,0,72,199,69,128,0,0,0,0,72,199,69,136,0,0,0,0,72,199,69,144,0,0,0,0,72,199,69,152,0,0,0,0,72,199,69,160,0,0,0,0,72,199,69,168,0,0,0,0,68,137,255,76,137,238,255,20,37,168,49,174,14,139,133,100,255,255,255,73,141,142,244,1,0,0,65,57,196,125,16,65,129,254,76,154,0,0,73,137,206,15,130,39,255,255,255,72,255,4,37,200,49,174,14,72,1,12,37,208,49,174,14,141,145,12,254,255,255,129,250,75,154,0,0,118,8,72,255,4,37,216,49,174,14,193,227,4,186,224,49,174,14,137,76,26,40,137,68,26,44,139,4,37,4,56,174,14,49,219,131,248,1,131,211,1,72,139,12,37,32,49,174,14,72,133,201,116,72,57,28,37,8,56,174,14,117,18,133,192,15,132,177,0,0,0,246,4,37,72,48,174,14,31,117,49,49,246,133,192,64,15,148,198,68,137,255,255,209,137,4,37,44,49,174,14,137,28,37,8,56,174,14,199,4,37,40,49,174,14,1,0,0,0,139,4,37,4,56,174,14,133,192,116,118,128,125,215,0,139,117,208,15,132,168,0,0,0,72,139,93,192,72,137,223,69,137,253,68,137,250,49,201,69,49,192,232,84,4,0,0,72,137,223,68,137,254,139,85,208,133,192,76,139,69,184,139,77,204,15,132,197,251,255,255,72,255,4,37,80,48,174,14,139,20,37,8,49,174,14,72,139,125,192,68,137,254,139,77,204,76,139,69,184,255,20,37,48,48,174,14,72,139,125,192,68,137,254,139,85,208,139,77,204,76,139,69,184,233,139,251,255,255,76,139,101,192,76,137,231,139,93,208,137,222,68,137,250,185,1,0,0,0,69,49,192,232,230,3,0,0,76,137,231,68,137,254,137,218,133,192,76,139,69,184,139,77,204,15,132,88,251,255,255,255,4,37,96,56,174,14,233,76,251,255,255,131,254,1,15,143,79,255,255,255,139,4,37,200,57,174,14,9,240,15,136,64,255,255,255,137,240,131,60,133,160,57,174,14,0,15,132,48,255,255,255,72,139,125,192,68,137,250,49,201,65,184,1,0,0,0,232,135,3,0,0,139,117,208,133,192,15,132,17,255,255,255,72,131,4,37,80,48,174,14,2,255,4,37,212,57,174,14,72,139,4,37,144,57,174,14,72,41,4,37,152,57,174,14,139,20,37,8,49,174,14,76,139,101,192,76,137,231,68,137,254,68,139,109,204,68,137,233,72,139,93,184,73,137,216,255,20,37,48,48,174,14,139,20,37,200,57,174,14,76,137,231,68,137,254,68,137,233,73,137,216,255,20,37,48,48,174,14,76,137,231,68,137,254,139,85,208,68,137,233,233,145,250,255,255,204,204,204,204,204,204,204,204,204,204,204,85,72,137,229,83,80,72,137,243,255,20,37,224,55,174,14,137,4,37,252,55,174,14,72,133,219,15,132,151,0,0,0,133,192,15,133,143,0,0,0,139,11,137,12,37,232,55,174,14,9,12,37,240,55,174,14,255,4,37,236,55,174,14,15,182,83,4,136,20,37,0,56,174,14,15,182,83,5,136,20,37,1,56,174,14,15,182,83,6,136,20,37,2,56,174,14,15,182,83,7,136,20,37,3,56,174,14,131,60,37,244,55,174,14,0,117,38,139,20,37,12,56,174,14,133,210,116,8,137,214,33,206,57,214,116,19,139,20,37,16,56,174,14,133,210,116,36,137,214,33,206,57,214,117,28,129,225,0,0,0,128,137,11,199,67,4,128,128,128,128,102,199,67,8,0,0,255,4,37,248,55,174,14,72,131,196,8,91,93,195,204,204,199,4,37,112,48,174,14,1,0,0,0,15,182,4,37,180,129,173,14,137,4,37,148,48,174,14,131,200,4,131,248,28,15,133,229,0,0,0,85,72,137,229,83,72,131,236,24,255,20,37,8,48,174,14,72,199,69,240,0,0,0,0,72,139,20,37,64,48,174,14,76,141,77,240,185,0,0,32,0,49,255,72,137,198,65,184,12,0,0,0,255,20,37,16,48,174,14,137,4,37,128,48,174,14,76,139,69,240,76,137,4,37,152,48,174,14,133,192,15,136,155,0,0,0,72,199,69,232,0,0,0,0,72,139,52,37,64,48,174,14,72,141,125,232,65,185,0,0,32,0,186,51,0,0,0,49,201,255,20,37,24,48,174,14,137,4,37,132,48,174,14,72,139,77,232,72,137,12,37,160,48,174,14,133,192,120,105,187,3,0,0,0,190,0,0,16,0,49,255,186,3,0,0,0,185,2,16,0,0,65,184,255,255,255,255,69,49,201,255,20,37,216,48,174,14,72,137,4,37,224,48,174,14,72,255,192,72,131,248,1,119,74,199,4,37,232,48,174,14,255,255,255,255,72,199,4,37,224,48,174,14,0,0,0,0,235,49,199,4,37,112,48,174,14,252,255,255,255,195,199,4,37,112,48,174,14,255,255,255,255,235,31,72,139,125,240,72,139,52,37,64,48,174,14,255,20,37,40,48,174,14,187,254,255,255,255,137,28,37,112,48,174,14,72,131,196,24,91,93,195,102,15,31,68,0,0,85,72,137,229,72,139,4,37,224,48,174,14,72,133,192,116,91,72,139,20,37,248,48,174,14,72,129,250,0,0,16,0,119,74,72,139,12,37,240,48,174,14,72,141,52,17,72,59,52,37,64,48,174,14,119,52,72,131,250,8,114,46,72,3,12,37,160,48,174,14,49,210,15,31,132,0,0,0,0,0,72,139,52,208,72,137,52,209,72,255,194,72,139,52,37,248,48,174,14,72,193,238,3,72,57,242,114,228,139,4,37,0,49,174,14,137,4,37,4,49,174,14,93,195,15,31,64,0,85,72,137,229,72,131,236,16,72,139,4,37,160,48,174,14,72,139,12,37,56,56,174,14,72,1,200,72,5,0,0,1,0,72,137,69,240,139,4,37,176,48,174,14,137,69,248,199,69,252,0,0,0,0,72,141,125,240,255,20,37,56,48,174,14,137,4,37,136,48,174,14,49,201,133,192,15,148,193,141,4,201,131,192,253,137,4,37,112,48,174,14,72,131,196,16,93,195,102,102,102,102,102,46,15,31,132,0,0,0,0,0,85,72,137,229,65,87,65,86,65,85,65,84,83,72,131,236,56,131,254,2,114,15,72,255,4,37,104,48,174,14,49,192,233,36,3,0,0,65,189,64,57,174,14,72,139,4,37,64,56,174,14,72,3,4,37,160,48,174,14,65,185,1,0,0,0,102,102,102,102,102,102,46,15,31,132,0,0,0,0,0,79,139,148,205,172,0,0,0,78,137,84,200,248,79,139,148,205,180,0,0,0,78,137,20,200,73,131,193,2,73,131,249,99,117,221,133,201,116,11,139,28,37,80,56,174,14,1,243,235,43,68,139,20,37,72,56,174,14,65,131,250,1,65,131,210,0,139,4,37,76,56,174,14,65,137,209,49,210,65,247,242,137,211,68,137,202,68,15,175,214,68,1,211,49,192,131,251,7,15,135,145,2,0,0,69,133,192,65,137,247,79,141,76,189,96,65,137,219,79,141,148,157,104,247,255,255,77,15,69,209,69,139,34,77,133,228,15,132,107,2,0,0,76,137,93,168,76,139,119,16,77,133,246,15,132,82,2,0,0,76,139,79,24,77,133,201,15,132,69,2,0,0,77,57,206,15,135,60,2,0,0,76,139,31,77,57,222,15,130,48,2,0,0,131,60,37,48,57,174,14,0,77,137,202,15,133,199,0,0,0,76,137,28,37,176,56,174,14,76,139,87,8,76,137,20,37,184,56,174,14,76,139,87,16,76,137,20,37,192,56,174,14,76,139,87,24,76,137,20,37,200,56,174,14,76,139,95,32,76,137,28,37,208,56,174,14,76,139,95,40,76,137,28,37,216,56,174,14,76,139,95,48,76,137,28,37,224,56,174,14,76,139,95,56,76,137,28,37,232,56,174,14,76,139,95,64,76,137,28,37,240,56,174,14,76,139,95,72,76,137,28,37,248,56,174,14,76,139,95,80,76,137,28,37,0,57,174,14,76,139,95,88,76,137,28,37,8,57,174,14,76,139,95,96,76,137,28,37,16,57,174,14,76,139,95,104,76,137,28,37,24,57,174,14,76,139,95,112,76,137,28,37,32,57,174,14,76,139,95,120,76,137,28,37,40,57,174,14,199,4,37,48,57,174,14,1,0,0,0,76,137,85,184,76,137,117,208,77,41,241,73,193,249,2,77,137,203,73,193,235,10,65,131,251,15,65,186,15,0,0,0,69,15,66,211,67,255,132,149,36,255,255,255,68,139,28,37,164,56,174,14,77,133,219,116,5,77,57,217,115,8,68,137,12,37,164,56,174,14,69,49,210,69,133,192,65,15,149,194,131,60,37,88,56,174,14,0,65,187,4,0,0,0,69,15,68,220,65,193,226,5,69,1,218,68,139,28,37,168,56,174,14,69,133,219,65,190,0,2,0,0,69,15,69,243,69,1,242,65,131,194,32,77,57,209,76,137,85,160,15,131,152,0,0,0,131,60,37,52,57,174,14,0,15,132,138,0,0,0,76,139,95,32,77,141,139,0,0,192,255,73,129,249,255,255,255,8,119,118,76,139,79,40,77,133,201,116,109,255,4,37,56,57,174,14,72,137,125,208,72,139,125,208,137,117,200,68,137,214,137,85,196,76,137,202,137,77,204,68,137,69,184,65,255,211,49,192,139,85,196,139,117,200,68,139,69,184,139,77,204,72,139,125,208,76,139,119,16,77,133,246,116,90,76,139,87,24,77,133,210,116,81,77,57,214,119,43,76,59,55,114,38,77,137,209,77,41,241,73,193,249,2,76,59,77,160,114,22,255,4,37,60,57,174,14,235,13,76,139,85,184,77,133,210,76,139,117,208,116,33,77,57,214,119,28,76,59,55,114,23,77,41,242,73,193,250,2,76,59,85,160,115,33,72,255,4,37,88,48,174,14,235,8,72,255,4,37,96,48,174,14,72,131,196,56,91,65,92,65,93,65,94,65,95,93,195,76,137,117,176,133,201,117,92,72,139,4,37,16,49,174,14,72,133,192,116,79,137,117,200,68,137,69,184,137,77,204,72,137,125,208,68,139,4,37,8,49,174,14,72,141,125,176,190,32,0,0,0,137,209,49,210,137,77,196,255,208,137,4,37,12,49,174,14,133,192,117,16,76,139,85,176,73,141,134,128,0,0,0,73,57,194,116,38,72,255,4,37,24,49,174,14,49,192,235,141,76,137,240,77,137,242,69,133,192,116,119,76,137,117,208,193,230,16,65,185,136,57,174,14,235,122,68,139,69,184,69,133,192,116,88,68,139,4,37,200,57,174,14,72,141,125,176,190,32,0,0,0,49,210,139,77,196,76,137,211,255,20,37,16,49,174,14,73,137,217,68,139,69,184,133,192,72,139,125,208,139,77,204,139,117,200,117,16,73,141,150,0,1,0,0,72,139,69,176,72,57,208,116,163,72,255,4,37,24,49,174,14,76,137,79,16,49,192,233,18,255,255,255,72,139,125,208,139,77,204,76,137,117,208,193,227,15,65,185,56,56,174,14,137,222,76,137,208,137,242,72,3,20,37,160,48,174,14,73,3,17,131,60,37,88,56,174,14,0,72,137,214,72,15,68,240,117,110,69,137,225,65,131,225,3,65,131,252,4,115,5,69,49,210,235,61,69,137,227,65,131,227,252,72,141,90,12,69,49,210,70,139,116,147,244,70,137,52,144,70,139,116,147,248,70,137,116,144,4,70,139,116,147,252,70,137,116,144,8,70,139,52,147,70,137,116,144,12,73,131,194,4,77,57,211,117,209,77,133,201,116,26,78,141,28,144,78,141,20,146,49,219,69,139,52,154,69,137,52,155,72,255,195,73,57,217,117,240,65,131,248,1,65,185,4,0,0,0,73,131,217,0,73,193,231,4,79,141,20,47,73,131,194,104,76,139,93,168,79,141,28,91,78,141,28,157,8,248,255,255,77,1,235,235,13,73,131,194,4,73,131,195,4,73,255,201,116,68,69,133,192,76,137,211,73,15,68,219,139,27,72,133,219,116,226,68,141,123,2,69,57,231,115,217,68,139,52,37,60,49,174,14,68,137,52,158,68,139,52,37,64,49,174,14,255,195,68,137,52,158,139,28,37,56,49,174,14,69,137,254,66,137,28,182,235,175,69,133,192,76,139,93,208,116,71,133,201,117,7,255,4,37,76,56,174,14,131,60,37,88,56,174,14,0,15,132,177,0,0,0,15,174,248,72,139,69,176,199,0,0,63,2,192,137,80,4,72,193,234,32,15,183,202,137,72,8,65,129,204,0,0,128,0,68,137,96,12,72,131,192,16,233,135,0,0,0,76,139,69,168,71,139,132,133,212,254,255,255,77,133,192,116,17,69,57,224,115,12,68,139,12,37,52,56,174,14,70,137,12,134,76,139,69,168,71,139,68,197,0,77,133,192,116,137,76,139,77,168,71,139,76,205,4,65,131,249,2,15,130,118,255,255,255,71,141,20,1,69,57,226,15,135,105,255,255,255,131,60,37,88,56,174,14,0,15,133,91,255,255,255,133,201,117,65,131,60,37,128,57,174,14,0,116,55,199,4,37,128,57,174,14,0,0,0,0,255,4,37,132,57,174,14,233,58,255,255,255,74,141,4,160,72,137,71,16,76,41,216,72,193,232,2,137,4,37,200,48,174,14,184,1,0,0,0,233,250,252,255,255,65,193,225,16,65,129,193,0,0,254,63,65,129,201,0,16,0,192,70,137,12,134,233,251,254,255,255,102,15,31,68,0,0,85,72,137,229,72,139,60,37,224,48,174,14,72,133,255,116,31,190,0,0,16,0,255,20,37,32,48,174,14,137,4,37,236,48,174,14,72,199,4,37,224,48,174,14,0,0,0,0,72,139,52,37,64,48,174,14,72,139,60,37,160,48,174,14,255,20,37,32,48,174,14,137,4,37,140,48,174,14,72,139,52,37,64,48,174,14,72,139,60,37,152,48,174,14,255,20,37,40,48,174,14,137,4,37,144,48,174,14,199,4,37,112,48,174,14,9,0,0,0,93,195};
+diff --git a/source/mihawk/blob_off.h b/source/mihawk/blob_off.h
+index a4aa865..2c3816f 100644
+--- a/source/mihawk/blob_off.h
++++ b/source/mihawk/blob_off.h
+@@ -1 +1 @@
+-#define BLOB_PAD_OFF (0x000000000936adb0 - 0x936a600)
++#define BLOB_PAD_OFF (0x00000000092cadd0 - 0x92ca600)
+diff --git a/source/mihawk/main.c b/source/mihawk/main.c
+index bb52c4a..f4f45ad 100644
+--- a/source/mihawk/main.c
++++ b/source/mihawk/main.c
+@@ -35,7 +35,7 @@ static unsigned g_drs_start = GK_DRS_START_PCT;
+ #endif
+ #include "pipe.h"
+ #include "blob_bin.h"
+-_Static_assert(sizeof BLOB <= 0x936B7D0ULL - MH_BLOB_ADDR, "blob overlaps the gk Settings-tab code (mktab.py CODE_B)");
++_Static_assert(sizeof BLOB <= 0x92CB7D0ULL - MH_BLOB_ADDR, "blob overlaps the gk Settings-tab code (mktab.py CODE_B)");
+ #include "blob_off.h"
+ #include "font_bin.h"
+ #ifdef GK_FOCUS_PAUSE
+@@ -147,8 +147,8 @@ static intptr_t sym(pid_t pid, const char *lib, const char *name) {
+ #ifndef LPZ_VERSION
+ #define LPZ_VERSION "dev"   /* build.sh passes the git version */
+ #endif
+-#define HOOK (BASE + 0x852213b)
+-static const uint8_t ORIG[5] = {0xe8, 0xd0, 0x70, 0xa4, 0x00};
++#define HOOK (BASE + 0x8496eeb)
++static const uint8_t ORIG[5] = {0xe8, 0x10, 0x23, 0xa3, 0x00};
+ static int write_code(pid_t pid, intptr_t addr, const void *buf, size_t len) {
+   if (!kernel_proc_copyin(pid, buf, addr, len)) return 0;
+   uint8_t probe;   /* process gone or address not mapped: do not touch its memory map */
+@@ -181,10 +181,10 @@ static int apply_live_fps(pid_t pid, FILE *f) {
+   const uint32_t target_fps = cfg.fps;
+   #endif
+   struct live_site { uint32_t rva; uint8_t len, old[4], patch[4]; } site[] = {
+-    {0xabab49cu, 4, {0}, {0x3e,0xc3,0xae,0x39}},
+-    {0xabab4a0u, 4, {0}, {0x3e,0xc3,0xae,0x39}},
+-    {0xe3be220u, 4, {0}, {0}},
+-    {0xe7bbb08u, 1, {0}, {0xff}}
++    {0xab01fdcu, 4, {0}, {0x3e,0xc3,0xae,0x39}},
++    {0xab01fe0u, 4, {0}, {0x3e,0xc3,0xae,0x39}},
++    {0xe2da8a0u, 4, {0}, {0}},
++    {0xe6d8228u, 1, {0}, {0xff}}
+   };
+   uint32_t want = 1000000u / target_fps;
+   memcpy(site[2].patch, &want, 4);
+@@ -460,19 +460,19 @@ static void gk_live_init(FILE *f) {
+  * "mov eax, fps" sites, so a later settings re-init computes the same cap. The game is paused for the
+  * code write (an imm32 inside an instruction), as boot3 does for its 60 Hz fallback. */
+ static int gk_set_fps(pid_t pid, FILE *f, unsigned fps) {
+-  static const uint32_t CODE[2] = {0x3f73e51u, 0x40d2be1u};
++  static const uint32_t CODE[2] = {0x3d1dd04u, 0x3fc24f1u};
+   uint8_t op[2] = {0}; uint32_t cur_us = 0, want_us = 1000000u / fps;
+   for (int i = 0; i < 2; i++) if (kernel_proc_copyout(pid, BASE + CODE[i], &op[i], 1) || op[i] != 0xb8) {
+     fprintf(f, "FPS target: launch site %d not in gk's form (%#x); not changed\n", i, op[i]); return 0; }
+-  if (kernel_proc_copyout(pid, BASE + 0xe3be220u, &cur_us, 4) || cur_us < 16000 || cur_us > 34000) {
++  if (kernel_proc_copyout(pid, BASE + 0xe2da8a0u, &cur_us, 4) || cur_us < 16000 || cur_us > 34000) {
+     fprintf(f, "FPS target: frame time %u us unexpected; not changed\n", cur_us); return 0; }
+   if (kill(pid, SIGSTOP)) { fprintf(f, "FPS target: could not pause the game\n"); return 0; }
+   usleep(2000);
+   uint32_t v = fps, chk = 0; int ok = 1;
+   for (int i = 0; i < 2 && ok; i++)
+     ok = !write_code(pid, BASE + CODE[i] + 1, &v, 4) && !kernel_proc_copyout(pid, BASE + CODE[i] + 1, &chk, 4) && chk == v;
+-  ok = ok && !kernel_proc_copyin(pid, &want_us, BASE + 0xe3be220u, 4) &&
+-       !kernel_proc_copyout(pid, BASE + 0xe3be220u, &chk, 4) && chk == want_us;
++  ok = ok && !kernel_proc_copyin(pid, &want_us, BASE + 0xe2da8a0u, 4) &&
++       !kernel_proc_copyout(pid, BASE + 0xe2da8a0u, &chk, 4) && chk == want_us;
+   kill(pid, SIGCONT);
+   fprintf(f, "FPS target: %u real (%u us) %s\n", fps, want_us, ok ? "applied and verified" : "write failed");
+   return ok;
+@@ -596,6 +596,9 @@ static void trip_report(FILE *f, int t, struct mh_state *s) {
+   for (int k = 0; k < 2; k++) if (g_it_n[k]) {
+     fprintf(f, "t=%d tempo do jogo (frame gen %s): media %.1f ms, max %.1f ms, atrasados %.1f%% (%lu de %lu)\n", t, k ? "LIGADA" : "desligada",
+             g_it_sum[k] / g_it_n[k], g_it_max[k], 100.0 * g_it_late[k] / g_it_n[k], g_it_late[k], g_it_n[k]);
++    { double avg = g_it_sum[k] / g_it_n[k]; const uint32_t pend = s->ring[(s->ring_i - 1) & 31].pending;
++      if (k && avg > 48.5 && avg < 51.5 && pend >= 3)
++        fprintf(f, "t=%d display queue full at 20 real FPS: images held 25 ms, the game's 40 Hz flip rate (pending=%u rate_mode=%d rc=%d)\n", t, pend, s->rate_mode, s->rc_rate); }
+     g_it_n[k] = g_it_late[k] = 0; g_it_sum[k] = g_it_max[k] = 0;
+   }
+   if (!g_tr_n) return;
+@@ -843,10 +846,10 @@ struct display_id {
+ static int display_id_read(pid_t pid, struct display_id *id) {
+   uint32_t cave[15] = {0}, reset = 0;
+   if (kernel_proc_copyout(pid, MH_CAVE_STATE, cave, sizeof cave) ||
+-      kernel_proc_copyout(pid, BASE + 0xE3BDD40u, &reset, sizeof reset) ||
++      kernel_proc_copyout(pid, BASE + 0xE2DA3C0u, &reset, sizeof reset) ||
+       kernel_proc_copyout(pid, MH_FMT_ADDR, &id->fmt, sizeof id->fmt) ||
+-      kernel_proc_copyout(pid, BASE + 0xE3BEE20u, &id->buf0, sizeof id->buf0) ||
+-      kernel_proc_copyout(pid, BASE + 0xE3BEE40u, &id->buf1, sizeof id->buf1)) return 0;
++      kernel_proc_copyout(pid, BASE + 0xE2DB4A0u, &id->buf0, sizeof id->buf0) ||
++      kernel_proc_copyout(pid, BASE + 0xE2DB4C0u, &id->buf1, sizeof id->buf1)) return 0;
+   id->registrations = cave[12]; id->readded = cave[13];
+   id->memory_type = cave[14]; id->registered_fmt = cave[11];
+   return cave[0] == 2 && cave[1] == 2 && cave[8] == 2 &&
+@@ -1110,7 +1113,7 @@ int main(void) {
+   s.fn_munmap  = sym(pid, "libkernel.sprx", "sceKernelMunmap");
+   s.fn_release = sym(pid, "libkernel.sprx", "sceKernelReleaseDirectMemory");
+   s.fn_submit  = sym(pid, "libSceAgcDriver.sprx", "sceAgcDriverSubmitDcb");
+-  s.fn_setflip = kernel_proc_getlong(pid, BASE + 0xa3eb6c0);
++  s.fn_setflip = kernel_proc_getlong(pid, BASE + 0xa3477b8);
+   s.pipe_kind = want_kind(); s.size = kind_size(s.pipe_kind); s.mode = MODE;
+   /* lista por ponteiro: se a ultima sessao com ela caiu (marcador ainda existe), desliga */
+   if (g_ib && !access("/data/lpz/ib_em_teste", F_OK)) { g_ib = 0; settings_save(); fprintf(f, "lista por ponteiro: sessao anterior caiu, desligada\n"); }
+@@ -1137,7 +1140,7 @@ int main(void) {
+ #endif
+   s.fila_max = g_set.fila; s.fg_on = g_set.fg;
+   s.mask_c1 = COMBOS[g_set.c_menu].mask; s.mask_c2 = COMBOS[g_set.c_fg].mask;
+-  for (int i = 0; i < 2; i++) g_game[i] = kernel_proc_getlong(pid, BASE + 0xE3BEE20 + i * 32);
++  for (int i = 0; i < 2; i++) g_game[i] = kernel_proc_getlong(pid, BASE + 0xE2DB4A0 + i * 32);
+   uint32_t gst[15];
+   if (kernel_proc_copyout(pid, MH_CAVE_STATE, gst, sizeof gst)) {
+     fprintf(f, "third-buffer record could not be read; refusing frame generation\n"); fclose(f); return 1;
+@@ -1150,7 +1153,7 @@ int main(void) {
+   }
+   /* The splash may have replaced the registration while the gate waited.
+    * Capture only the final game buffers and third-buffer state. */
+-  for (int i = 0; i < 2; i++) g_game[i] = kernel_proc_getlong(pid, BASE + 0xE3BEE20 + i * 32);
++  for (int i = 0; i < 2; i++) g_game[i] = kernel_proc_getlong(pid, BASE + 0xE2DB4A0 + i * 32);
+   if (kernel_proc_copyout(pid, MH_CAVE_STATE, gst, sizeof gst)) {
+     fprintf(f, "third-buffer record changed while gameplay gate finished\n"); fclose(f); return 1;
+   }
+@@ -1171,7 +1174,7 @@ int main(void) {
+    * most recent registration, and never use a type-11 buffer for HDR output. */
+   { uint8_t fmt = 0; uint32_t reset = 0;
+     if (kernel_proc_copyout(pid, MH_FMT_ADDR, &fmt, sizeof fmt) ||
+-        kernel_proc_copyout(pid, BASE + 0xE3BDD40u, &reset, sizeof reset) ||
++        kernel_proc_copyout(pid, BASE + 0xE2DA3C0u, &reset, sizeof reset) ||
+         (fmt != 24 && fmt != 28) || reset || gst[11] != fmt ||
+         gst[12] != gst[13] || gst[1] != 2 || gst[8] != 2 ||
+         (fmt == 24 && gst[14] != 12)) {
+@@ -1220,10 +1223,10 @@ int main(void) {
+   }
+   /* the memory we borrow must be free: zero, or our own routine/state left by an earlier start in this game session.
+    * Another game patch living there would be overwritten and the game would crash (LPZ PR #12) */
+-  { static uint8_t was[sizeof BLOB], st[0xF00];   /* only the bytes we write: VI-Patch keeps code at 0x936B880, inside MH_BLOB_MAX but past our routine */ int used = 0;
++  { static uint8_t was[sizeof BLOB], st[0xF00];   /* only the bytes we write: VI-Patch keeps code at 0x92CB880, inside MH_BLOB_MAX but past our routine */ int used = 0;
+     _Static_assert(sizeof BLOB <= MH_BLOB_MAX, "blob too large for the free code area");
+ #ifdef GK_CLOSE_DRAIN
+-    _Static_assert(sizeof BLOB <= 0x936B880ULL - MH_BLOB_ADDR,
++    _Static_assert(sizeof BLOB <= 0x92CB880ULL - MH_BLOB_ADDR,
+                    "close hook overlaps VI-Patch's code cave");
+ #endif
+     if (kernel_proc_copyout(pid, MH_BLOB_ADDR, was, sizeof was) || kernel_proc_copyout(pid, MH_STATE_ADDR, st, sizeof st)) { fprintf(f, "falha leitura (area livre)\n"); fclose(f); return 1; }
+@@ -1244,7 +1247,22 @@ int main(void) {
+                 notify("Amalgam: another game patch uses the same memory - remove it and restart the game"); return 1; } }
+   /* monta tudo antes de tocar no jogo */
+   if (kernel_proc_copyin(pid, &s, MH_STATE_ADDR, sizeof s)) { fprintf(f, "falha estado\n"); fclose(f); return 1; }
+-  int rc = write_code(pid, MH_BLOB_ADDR, BLOB, sizeof BLOB);
++  /* One large write from here also replaced everything after the blob up to the end of the page (seen on console 2026-12-04),
++   * including boot3's third-buffer routine, which the game calls again when it re-registers its display buffers. Write in
++   * small pieces, then compare the rest of the page and put it back if it changed. */
++  static uint8_t tail0[0x92CC000ULL - MH_BLOB_ADDR - sizeof BLOB], tail1[sizeof tail0];
++  const intptr_t tail_at = MH_BLOB_ADDR + sizeof BLOB;
++  if (kernel_proc_copyout(pid, tail_at, tail0, sizeof tail0)) { fprintf(f, "falha leitura (fim da pagina)\n"); fclose(f); return 1; }
++  int rc = 0;
++  for (size_t o = 0; o < sizeof BLOB && !rc; o += 512)
++    rc = write_code(pid, MH_BLOB_ADDR + (intptr_t)o, BLOB + o, sizeof BLOB - o < 512 ? sizeof BLOB - o : 512);
++  if (!rc) {
++    int bad = kernel_proc_copyout(pid, tail_at, tail1, sizeof tail1) || memcmp(tail0, tail1, sizeof tail0);
++    fprintf(f, "code after the blob: %s\n", bad ? "changed by the write, putting it back" : "intact");
++    for (size_t o = 0; bad && o < sizeof tail0 && !rc; o += 512)
++      rc = write_code(pid, tail_at + (intptr_t)o, tail0 + o, sizeof tail0 - o < 512 ? sizeof tail0 - o : 512);
++    if (bad && !rc) rc = kernel_proc_copyout(pid, tail_at, tail1, sizeof tail1) || memcmp(tail0, tail1, sizeof tail0);
++  }
+   uint8_t chk[16]; kernel_proc_copyout(pid, MH_BLOB_ADDR, chk, 16);
+   if (rc || memcmp(chk, BLOB, 16)) { fprintf(f, "falha blob\n"); fclose(f); notify("Amalgam: injection failed"); return 1; }
+   uint64_t magic = MH_MAGIC; kernel_proc_copyin(pid, &magic, MH_STATE_ADDR, 8);
+@@ -1321,9 +1339,9 @@ int main(void) {
+   int display_stable = 1;
+   { uint32_t cave[15] = {0}, reset = 0; uint64_t buf0 = 0, buf1 = 0;
+     if (kernel_proc_copyout(pid, MH_CAVE_STATE, cave, sizeof cave) ||
+-        kernel_proc_copyout(pid, BASE + 0xE3BDD40u, &reset, sizeof reset) ||
+-        kernel_proc_copyout(pid, BASE + 0xE3BEE20u, &buf0, sizeof buf0) ||
+-        kernel_proc_copyout(pid, BASE + 0xE3BEE40u, &buf1, sizeof buf1) ||
++        kernel_proc_copyout(pid, BASE + 0xE2DA3C0u, &reset, sizeof reset) ||
++        kernel_proc_copyout(pid, BASE + 0xE2DB4A0u, &buf0, sizeof buf0) ||
++        kernel_proc_copyout(pid, BASE + 0xE2DB4C0u, &buf1, sizeof buf1) ||
+         cave[0] != 2 || cave[11] != (uint32_t)s.fmt || reset ||
+         cave[12] != cave[13] || cave[12] != s.display_reg_count ||
+         (g_hdr && cave[14] != 12) ||
+@@ -1529,8 +1547,8 @@ int main(void) {
+       if (t == 10 || t == 30 || t == 90 || (t > 90 && t % 120 == 0)) pace_report(f, &s);
+       if (t == 10 || t == 30) {
+         uint32_t target_us = 0, hdmi120 = 0;
+-        int rt = kernel_proc_copyout(pid, BASE + 0xe3be220u, &target_us, 4);
+-        int rh = kernel_proc_copyout(pid, BASE + 0xdc86600u, &hdmi120, 4);
++        int rt = kernel_proc_copyout(pid, BASE + 0xe2da8a0u, &target_us, 4);
++        int rh = kernel_proc_copyout(pid, BASE + 0xdba2c80u, &hdmi120, 4);
+         fprintf(f, "fps runtime: target_us=%u read=%d hdmi120_status=%u read=%d fliprate_mode=%d rc=%d set=%d\n",
+                 target_us, rt, hdmi120, rh, s.rate_mode, s.rc_rate, s.rate_set);
+         uint32_t regs[2] = {0};
+diff --git a/source/mihawk/rescue.c b/source/mihawk/rescue.c
+index 3fa574f..c9e9c35 100644
+--- a/source/mihawk/rescue.c
++++ b/source/mihawk/rescue.c
+@@ -30,8 +30,8 @@ static pid_t find_game(void) {
+   free(buf); return found;
+ }
+ #define BASE 0x400000
+-#define HOOK (BASE + 0x852213b)
+-static const uint8_t ORIG[5] = {0xe8, 0xd0, 0x70, 0xa4, 0x00};
++#define HOOK (BASE + 0x8496eeb)
++static const uint8_t ORIG[5] = {0xe8, 0x10, 0x23, 0xa3, 0x00};
+ static int write_code(pid_t pid, intptr_t addr, const void *buf, size_t len) {
+   if (!kernel_proc_copyin(pid, buf, addr, len)) return 0;
+   intptr_t pg = addr & ~0x3fffL; size_t n = ((addr + len + 0x3fff) & ~0x3fffL) - pg;
+diff --git a/source/mihawk/state.h b/source/mihawk/state.h
+index 02f8153..a81bbc4 100644
+--- a/source/mihawk/state.h
++++ b/source/mihawk/state.h
+@@ -1,17 +1,17 @@
+ /* Menoli mihawk - MihawkGen rodando dentro do GTA VI. Estado compartilhado blob <-> injetor. */
+ #pragma once
+ #include <stdint.h>
+-#define MH_STATE_ADDR 0xEBC7000ULL
+-#define MH_BLOB_ADDR  0x936A600ULL        /* free bytes at the end of the game's code, up to the third-buffer routine at 0x936BC00.
+-                                            * Was 0x9369800, but other game patches put code at 0x936A400..0x936A5FA (LPZ PR #12) */
++#define MH_STATE_ADDR 0xEAE3000ULL
++#define MH_BLOB_ADDR  0x92CA600ULL        /* free bytes at the end of the game's code, up to the third-buffer routine at 0x92CBC00.
++                                            * Was 0x92C9800, but other game patches put code at 0x92CA400..0x92CA5FA (LPZ PR #12) */
+ #define MH_BLOB_MAX   0x1600ULL
+-#define MH_CAVE_STATE (0x400000ULL + 0xE7C6F80)   /* boot3's third-buffer record (mkcave3.py STATE); was 0xE7C7F00 */
++#define MH_CAVE_STATE (0x400000ULL + 0xE6E2F80)   /* boot3's third-buffer record (mkcave3.py STATE); below the state page */
+ #define MH_MAGIC      0x38304C4F4E454D4DULL /* "MMENOL08" */
+-#define MH_FMT_ADDR   (0x400000ULL + 0xE7BBA94)
++#define MH_FMT_ADDR   (0x400000ULL + 0xE6D81B4)
+ #define MH_OFF_STREAM 0x70000ULL            /* igual a MP_OFF_STREAM do pipe.h */
+ #define MH_STREAM_SLOT 0x8000ULL            /* streams: k=0, k=1, foto */
+-#define MH_PAD_GOT    (0x400000ULL + 0xa3ea780)
+-#define MH_UNREG_GOT  (0x400000ULL + 0xa3eaa80)  /* N5KDtkIjjJ4: sceVideoOutUnregisterBuffers */
++#define MH_PAD_GOT    (0x400000ULL + 0xa346878)
++#define MH_UNREG_GOT  (0x400000ULL + 0xa346b78)  /* N5KDtkIjjJ4: sceVideoOutUnregisterBuffers */
+ #define MH_OFF_UI     0xC0000ULL            /* igual a MP_OFF_UI */
+ #define MH_UI_ROWS 16
+ #define MH_UI_COLS 44
+@@ -42,7 +42,7 @@ struct mh_state {
+   /* limitador de fila (latencia): antes do quadro, espera ate pendentes <= fila_max (0 = desligado) */
+   uint64_t fn_usleep; int32_t fila_max, pad8; uint64_t lat_waits, lat_wait_us, lat_timeouts;
+   struct { uint64_t tsc, flips, last_flip_tsc; uint32_t pending, curbuf, idx, gcq, wait_us, pend_after; } ring[32];
+-  /* controle: gancho no scePadReadState do jogo (GOT 0xa3ea780) */
++  /* controle: gancho no scePadReadState do jogo (GOT 0xa346878) */
+   uint64_t fn_padread; uint32_t pad_buttons, pad_seq, pad_or, menu_open, pad_masked, pad_rc;
+   uint8_t pad_sticks[4];
+   /* menu (Menoli): frame gen liga/desliga, combinacoes que o jogo nao ve, nitidez, texto do menu */
+diff --git a/source/shared/app_info.h b/source/shared/app_info.h
+index 0161c3a..eed6388 100644
+--- a/source/shared/app_info.h
++++ b/source/shared/app_info.h
+@@ -15,4 +15,4 @@ typedef struct {
+ _Static_assert(offsetof(app_info_t, title_id) == 16, "AppInfo title offset");
+ _Static_assert(sizeof(app_info_t) == 96, "AppInfo buffer size");
+ 
+-#define GTA6_TITLE_ID "PPSA38500"
++#define GTA6_TITLE_ID "PPSA01547"
+diff --git a/source/shared/gk_cfg.h b/source/shared/gk_cfg.h
+index ff87c17..162f495 100644
+--- a/source/shared/gk_cfg.h
++++ b/source/shared/gk_cfg.h
+@@ -19,7 +19,7 @@
+ #define GK_BOOT3_RESULT "/data/lpz/boot3_result.txt"
+ static inline const char *gk_boot3_reason(int r) {
+   switch (r) {
+-  case -1: return "Amalgam: game version not supported (needs GTA VI 01.002.001); frame generation off";
++  case -1: return "Amalgam: game version not supported (needs GTA VI PPSA01547 01.003.001); frame generation off";
+   case -2: return "Amalgam: loaded too late. Close GTA VI, load Amalgam, then start the game";
+   case -5: case -8: case -9:
+            return "Amalgam: another patcher (FPS Unlocker, ViceTuner, VI-Patch, patch XML) changed the game first. Load Amalgam alone";
+diff --git a/source/shared/gk_patches.h b/source/shared/gk_patches.h
+index c07d24e..d357fcd 100644
+--- a/source/shared/gk_patches.h
++++ b/source/shared/gk_patches.h
+@@ -1,5 +1,5 @@
+ #pragma once
+-/* Visual QoL patches for GTA VI 01.002.001 (PPSA38500), the same RVAs gk's
++/* Visual QoL patches for GTA VI 01.003.001 (PPSA01547), the same RVAs gk's
+  * boot3 uses (runtime address = 0x400000 + rva). Byte sequences from VI-Patch
+  * by ZiZc3 (src/patches.h), used under GPL-3.0 with credit by ZiZc3's
+  * permission (ZiZc3/VI-Patch#156): the groups that need no code cave.
+@@ -24,33 +24,34 @@ struct gk_group {
+   int live;    /* 0: next launch only; 1: one byte per site, safe on a running game; 2: running game paused for the write */
+ };
+ 
+-/* No vignette, VI-Patch's live-safe form: jne -> jno, same target, one byte per site */
++/* No vignette: 01.003.001 moved both vignette blocks out of line (0x9735b8, 0x97335d) and turned the branches around
++ * (01.002.001: jne past the block; here: je to it). je -> jo: overflow is never set there, so neither block runs. One byte per site */
+ static const struct gk_site GK_VIGNETTE[] = {
+-  {0xa722b0, 1, "85", "81"},
+-  {0xa724ce, 1, "85", "81"},
++  {0x9730ce, 1, "84", "80"},
++  {0x9730f5, 1, "84", "80"},
+ };
+ /* No depth of field */
+ static const struct gk_site GK_DOF[] = {
+-  {0x40252bb, 1, "02", "00"},
++  {0x3f1b9db, 1, "02", "00"},
+ };
+ /* No dark edges (POSTFX dynamic gradient): only RIP displacements change, instruction boundaries stay */
+ static const struct gk_site GK_DARK_EDGES[] = {
+-  {0x64b7466, 8, "c5f81005fe2b2e07", "c5f81005e2767c03"},
+-  {0x64b7481, 8, "c5fa1005ff2b2e07", "c5fa100557f77d03"},
+-  {0x64b748f, 9, "c5f8c605f42b2e074c", "c5f8c60548f77d034c"},
+-  {0x64b754b, 8, "c5fa10058d2b2e07", "c5fa10058df67d03"},
+-  {0x64b7559, 9, "c5f8c605822b2e074c", "c5f8c6057ef67d034c"},
++  {0x63cd689, 8, "c5f810054f842e07", "c5f810050f406503"},
++  {0x63cd6a4, 8, "c5fa100550842e07", "c5fa1005c42a7603"},
++  {0x63cd6b2, 9, "c5f8c60545842e074c", "c5f8c605b52a76034c"},
++  {0x63cd76e, 8, "c5fa1005de832e07", "c5fa1005fa297603"},
++  {0x63cd77c, 9, "c5f8c605d3832e074c", "c5f8c605eb2976034c"},
+ };
+ /* No lens flare: the perf-mode timecycle slot applies PhotoMode_LensFlaresMin (instruction layout changes: launch only) */
+ static const struct gk_site GK_LENS_FLARE[] = {
+-  {0xa7300e, 4, "2c5e924b", "94ade917"},
+-  {0xa72ff4, 4, "2c5e924b", "94ade917"},
+-  {0xa727e9, 23, "c4c17a1086f4010000c5f057c9c5f82ec10f87ec070000", "c5fa100577a34509e9f607000090909090909090909090"},
++  {0x973d9d, 4, "2c5e924b", "94ade917"},
++  {0x973d83, 4, "2c5e924b", "94ade917"},
++  {0x97323f, 23, "c4c17a1086f4010000c5f057c9c5f82ec10f87250b0000", "c5fa100521594b09e92f0b000090909090909090909090"},
+ };
+ /* Skip intro logos: the Rockstar logo movie is skipped (start-up only) */
+ static const struct gk_site GK_INTRO[] = {
+-  {0x4477f50, 16, "e94be8ffffcccccccccccccccccccccc", "817f04a45f0e057502ebe8e940e8ffff"},
+-  {0x4477f43, 9, "cccccccccccccccccc", "c7470801000000eb0f"},
++  {0x432c7a0, 16, "e94be8ffffcccccccccccccccccccccc", "817f04a45f0e057502ebe8e940e8ffff"},
++  {0x432c793, 9, "cccccccccccccccccc", "c7470801000000eb0f"},
+ };
+ #define GK_GROUP(name, arr, live) {name, arr, (int)(sizeof arr / sizeof arr[0]), live}
+ static const struct gk_group GK_G_VIGNETTE = GK_GROUP("no_vignette", GK_VIGNETTE, 1);

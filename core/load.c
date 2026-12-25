@@ -108,6 +108,7 @@ int amm_load_registry(struct amm_ctx *c, const char *dir, char *err) {
     struct json *rs = json_get(b, "regions");
     B->nregions = json_count(rs);
     B->regions = calloc((size_t)(B->nregions ? B->nregions : 1), sizeof *B->regions);
+    struct json *pool = json_get(b, "pool"); B->pool = pool && pool->type == J_BOOL && pool->num != 0;
     k = 0;
     if (rs) for (struct json *r = rs->child; r; r = r->next, k++) {
       struct amm_region *R = &B->regions[k];
@@ -185,7 +186,14 @@ static int load_fix(struct amm_ctx *c, struct amm_plugin *P, struct amm_fix *F, 
   if (apply_of(json_str(f, "apply"), &F->apply)) return E("%s: apply must be live, paused or launch", where);
   struct json *d = json_get(f, "default"); F->def = d && d->num != 0;
 
-  struct json *ps = json_get(f, "patches");
+  /* "builds": {"<build>": {patches, memory, claims, service}} replaces the fix's own bytes for that build. Without an
+   * entry the fix's own bytes count for the plugin's first build only. */
+  const struct json *src = f, *per = json_get(f, "builds"), *own = per ? json_get(per, c->build->id) : NULL;
+  if (own) {
+    src = own;
+    struct json *od = json_get(own, "default"); if (od) F->def = od->num != 0;   /* e.g. off until it was tested there */
+  } else if (strcmp(c->build->id, P->builds[0])) F->unsupported = 1;
+  struct json *ps = json_get(src, "patches");
   F->npatches = json_count(ps);
   F->patches = calloc((size_t)(F->npatches ? F->npatches : 1), sizeof *F->patches);
   int i = 0;
@@ -196,7 +204,7 @@ static int load_fix(struct amm_ctx *c, struct amm_plugin *P, struct amm_fix *F, 
     if (u64(json_get(p, "rva"), &X->rva) || len <= 0 || !n) return E("%s: patch %d needs rva, orig (hex) and new", where, i);
     X->len = (size_t)len; X->orig = malloc(X->len); memcpy(X->orig, buf, X->len); X->tmpl = xstrdup(n);
   }
-  struct json *ms = json_get(f, "memory");
+  struct json *ms = json_get(src, "memory");
   F->nmems = json_count(ms);
   F->mems = calloc((size_t)(F->nmems ? F->nmems : 1), sizeof *F->mems);
   i = 0;
@@ -212,7 +220,7 @@ static int load_fix(struct amm_ctx *c, struct amm_plugin *P, struct amm_fix *F, 
     struct json *jf = json_get(m, "far"); M->far = jf && jf->type == J_BOOL && jf->num != 0;
     M->init = xstrdup(json_str(m, "init"));
   }
-  struct json *cs = json_get(f, "claims");
+  struct json *cs = json_get(src, "claims");
   F->nclaims = json_count(cs);
   F->claims = calloc((size_t)(F->nclaims ? F->nclaims : 1), sizeof *F->claims);
   i = 0;
@@ -229,7 +237,8 @@ static int load_fix(struct amm_ctx *c, struct amm_plugin *P, struct amm_fix *F, 
     C->what = xstrdup(json_str(m, "what"));
     const char *pr = json_str(m, "protect"); C->rwx = pr && !strcmp(pr, "rwx");
   }
-  struct json *svc = json_get(f, "service");
+  struct json *svc = json_get(src, "service");
+  if (!svc) svc = json_get(f, "service");
   if (svc) {
     F->service_elf = xstrdup(json_str(svc, "elf")); F->service_source = xstrdup(json_str(svc, "source"));
     if (!F->service_elf || strchr(F->service_elf, '/')) return E("%s: service.elf must be a file name in the plugin folder", where);
@@ -247,7 +256,7 @@ static int load_fix(struct amm_ctx *c, struct amm_plugin *P, struct amm_fix *F, 
   F->excludes = strings(json_get(f, "excludes"), &F->nexcludes);
   for (i = 0; i < F->nrequires; i++) if (!known_feature(c, F->requires[i])) return E("%s: requires unknown feature %s", where, F->requires[i]);
   for (i = 0; i < F->nexcludes; i++) if (!known_feature(c, F->excludes[i])) return E("%s: excludes unknown feature %s", where, F->excludes[i]);
-  if (!F->npatches && !F->nmems && !F->nclaims) return E("%s: changes nothing (no patches, memory or claims)", where);
+  if (!F->npatches && !F->nmems && !F->nclaims && !F->service_elf) return E("%s: changes nothing (no patches, memory, claims or service)", where);
   return 0;
 }
 
@@ -278,6 +287,7 @@ static int load_plugin(struct amm_ctx *c, struct amm_plugin *P, const char *dir,
 static int cmp_name(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
 int amm_load_plugins(struct amm_ctx *c, const char *dir, char *err) {
+  if (!c->build) return E("no game build selected");
   DIR *d = opendir(dir);
   if (!d) return E("%s: cannot open the plugins folder", dir);
   char *names[256]; int n = 0; struct dirent *e;

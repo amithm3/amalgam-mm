@@ -22,13 +22,11 @@
   "character.lucia_replacement": "off",
   "render.pro_preset": "off",
   "content.uncensored": "off",
-  "display.aspect": "off",
+  "display.aspect": "vi-patch/ultrawide-21-9",
   "camera.freecam": "off",
   "display.output_res": "off",
   "render.pro_rt_half": "off",
   "render.pro_taa2u": "off",
-  "graphics.lod_scale": "off",
-  "ui.fps_counter": "off",
-  "display.aspect": "vi-patch/ultrawide-21-9"
+  "graphics.lod_scale": "off"
  }
 }

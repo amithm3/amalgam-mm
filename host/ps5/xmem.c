@@ -87,11 +87,29 @@ int xmem_harvest(pid_t pid, struct amm_region *out, char *msg, size_t msglen) {
     snprintf(msg, msglen, "extra memory: pool VA %#lx not near (alloc rc=%#x map rc=%#x); using the slack only", (unsigned long)va, arc, mrc);
     return 0;
   }
-  if (kernel_mprotect(pid, (intptr_t)va, POOL_LEN, PROT_READ | PROT_WRITE | PROT_EXEC)
-      || kernel_get_vmem_protection(pid, (intptr_t)va, 0x1000) != (PROT_READ | PROT_WRITE | PROT_EXEC)) {
-    snprintf(msg, msglen, "extra memory: the firmware would not make the pool executable; using the slack only"); return 0;
+  /* Keep the pool WRITABLE here so the host can write caves into it. We cannot make it executable yet: PS5 enforces
+     W^X, so a page that is writable cannot also execute (an mprotect to R-W-X sets the prot field -- the verify below
+     would pass -- but the MMU drops execute while write is set, and running code from it faults). The pool is flipped
+     to R-X by xmem_finalize() AFTER all caves are written. We still mprotect R-W here to confirm the mapping accepts
+     an explicit prot (its max-protection must allow execute for the later R-X to take). */
+  if (kernel_mprotect(pid, (intptr_t)va, POOL_LEN, PROT_READ | PROT_WRITE)
+      || (kernel_get_vmem_protection(pid, (intptr_t)va, 0x1000) & PROT_WRITE) == 0) {
+    snprintf(msg, msglen, "extra memory: the firmware would not map the pool writable; using the slack only"); return 0;
   }
   out->kind = AMM_CODE; out->start = va - B; out->end = va + POOL_LEN - B; out->note = NULL;
-  snprintf(msg, msglen, "extra memory: %llu KB of executable DirectMemory at 0x%llx (near, survives, persists)", (unsigned long long)(POOL_LEN / 1024), (unsigned long long)va);
+  snprintf(msg, msglen, "extra memory: %llu KB of DirectMemory at 0x%llx (near, survives, persists); made executable after caves are written", (unsigned long long)(POOL_LEN / 1024), (unsigned long long)va);
+  return 1;
+}
+
+/* After all caves are written into the pool, flip it from R-W to R-X: with write cleared, the W^X rule lets execute
+ * take, so pool-resident cave code actually runs. Returns 1 if the pool is now executable, 0 (with a reason) if not.
+ * Later writes to the pool (live mod switches, the watchdog) go through io_write's slow path, which momentarily flips
+ * R-W-X -> writes -> restores this R-X, so the pool is executable again as soon as the write returns. */
+int xmem_finalize(pid_t pid, uint64_t va, char *msg, size_t msglen) {
+  if (kernel_mprotect(pid, (intptr_t)va, POOL_LEN, PROT_READ | PROT_EXEC)
+      || (kernel_get_vmem_protection(pid, (intptr_t)va, 0x1000) & PROT_EXEC) == 0) {
+    snprintf(msg, msglen, "extra memory: the firmware would not make the pool executable (R-X); pool caves will not run"); return 0;
+  }
+  snprintf(msg, msglen, "extra memory: pool at 0x%llx is now executable (R-X)", (unsigned long long)va);
   return 1;
 }

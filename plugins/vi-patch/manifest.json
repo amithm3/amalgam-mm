@@ -5,10 +5,11 @@
   "short": "VI-Patch",
   "author": "ZiZc3",
   "license": "GPL-3.0",
-  "version": "1.9.2",
+  "version": "1.9.4-r2",
   "credits": "ZiZc3 and the researchers VI-Patch credits (per fix); used under GPL-3.0 with credit by ZiZc3's permission (https://github.com/ZiZc3/VI-Patch/issues/156)",
   "builds": [
-    "01.002.001"
+    "01.002.001",
+    "01.003.001"
   ],
   "fixes": [
     {
@@ -133,7 +134,18 @@
           "orig": "c4e2791805230c9903c5f8138790000000c3cccccc",
           "new": "c787900000000000003fc787940000000000003fc3"
         }
-      ]
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x61f98e0",
+              "orig": "c4e27918051b099e03c5f8138790000000c3cccccc",
+              "new": "c787900000000000003fc787940000000000003fc3"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "res-720p",
@@ -149,7 +161,18 @@
           "orig": "c4e2791805230c9903c5f8138790000000c3cccccc",
           "new": "c78790000000abaaaa3ec78794000000abaaaa3ec3"
         }
-      ]
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x61f98e0",
+              "orig": "c4e27918051b099e03c5f8138790000000c3cccccc",
+              "new": "c78790000000abaaaa3ec78794000000abaaaa3ec3"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "no-motion-blur",
@@ -177,7 +200,7 @@
       "feature": "postfx.no_bloom",
       "label": "No bloom",
       "author": "ZiZc3",
-      "description": "Removes the bloom glow (bright lights, sun, sky). Works together with No lens flare (both on = no flares and no bloom). Uses Rockstar's own photo-mode BloomMin preset.",
+      "description": "Removes the glow around bright lights, the sun and the sky. Turn on No lens flare too for a fully clean picture.",
       "apply": "launch",
       "default": false,
       "patches": [
@@ -203,6 +226,53 @@
       ]
     },
     {
+      "id": "no-camera-shake",
+      "feature": "camera.no_shake",
+      "label": "No camera shake",
+      "author": "ZiZc3",
+      "description": "Removes the camera shake when shooting, from explosions and while driving fast. Controller vibration stays.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0xec6c40",
+          "orig": "c5f057c9",
+          "new": "c3909090"
+        },
+        {
+          "rva": "0x467bfa1",
+          "orig": "c4c172594e30",
+          "new": "e9f105000090"
+        },
+        {
+          "rva": "0x467c614",
+          "orig": "c5fa594730",
+          "new": "e90f060000"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0xcaacc0",
+              "orig": "c5f057c9",
+              "new": "c3909090"
+            },
+            {
+              "rva": "0x452b081",
+              "orig": "c4c172594e30",
+              "new": "e9f105000090"
+            },
+            {
+              "rva": "0x452b6f4",
+              "orig": "c5fa594730",
+              "new": "e90f060000"
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "no-vignette",
       "feature": "postfx.no_vignette",
       "label": "No vignette",
@@ -221,7 +291,23 @@
           "orig": "0f85a3000000",
           "new": "e9a400000090"
         }
-      ]
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x9730ce",
+              "orig": "84",
+              "new": "80"
+            },
+            {
+              "rva": "0x9730f5",
+              "orig": "84",
+              "new": "80"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "no-dark-edges",
@@ -257,7 +343,38 @@
           "orig": "c5f8c605822b2e074c",
           "new": "c5f8c6057ef67d034c"
         }
-      ]
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x63cd689",
+              "orig": "c5f810054f842e07",
+              "new": "c5f810050f406503"
+            },
+            {
+              "rva": "0x63cd6a4",
+              "orig": "c5fa100550842e07",
+              "new": "c5fa1005c42a7603"
+            },
+            {
+              "rva": "0x63cd6b2",
+              "orig": "c5f8c60545842e074c",
+              "new": "c5f8c605b52a76034c"
+            },
+            {
+              "rva": "0x63cd76e",
+              "orig": "c5fa1005de832e07",
+              "new": "c5fa1005fa297603"
+            },
+            {
+              "rva": "0x63cd77c",
+              "orig": "c5f8c605d3832e074c",
+              "new": "c5f8c605eb2976034c"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "no-dof",
@@ -273,7 +390,18 @@
           "orig": "02",
           "new": "00"
         }
-      ]
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3f1b9db",
+              "orig": "02",
+              "new": "00"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "no-lens-flare",
@@ -299,7 +427,28 @@
           "orig": "2c5e924b",
           "new": "94ade917"
         }
-      ]
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x97323f",
+              "orig": "c4c17a1086f4010000c5f057c9c5f82ec10f87250b0000",
+              "new": "c5fa100521594b09e92f0b000090909090909090909090"
+            },
+            {
+              "rva": "0x973d83",
+              "orig": "2c5e924b",
+              "new": "94ade917"
+            },
+            {
+              "rva": "0x973d9d",
+              "orig": "2c5e924b",
+              "new": "94ade917"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "skip-intro",
@@ -320,7 +469,23 @@
           "orig": "e94be8ffffcccccccccccccccccccccc",
           "new": "817f04a45f0e057502ebe8e940e8ffff"
         }
-      ]
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x432c793",
+              "orig": "cccccccccccccccccc",
+              "new": "c7470801000000eb0f"
+            },
+            {
+              "rva": "0x432c7a0",
+              "orig": "e94be8ffffcccccccccccccccccccccc",
+              "new": "817f04a45f0e057502ebe8e940e8ffff"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "close-fix",
@@ -336,7 +501,18 @@
           "orig": "20",
           "new": "01"
         }
-      ]
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x64885d2",
+              "orig": "20",
+              "new": "01"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "weather",
@@ -407,7 +583,48 @@
           "orig": "418b0c90",
           "new": "89d16690"
         }
-      ]
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x14b8b01",
+              "orig": "488b74d608488d3cbf",
+              "new": "6bc043660f1f440000"
+            },
+            {
+              "rva": "0x14b8b0c",
+              "orig": "440fb74cfe10",
+              "new": "41b9b5000000"
+            },
+            {
+              "rva": "0x14b8b15",
+              "orig": "41895708",
+              "new": "0f1f4000"
+            },
+            {
+              "rva": "0x14b8b19",
+              "orig": "4c8b44fe08",
+              "new": "0f1f440000"
+            },
+            {
+              "rva": "0x14b8b25",
+              "orig": "418b0490",
+              "new": "89d06690"
+            },
+            {
+              "rva": "0x14b8b2d",
+              "orig": "8d42ff",
+              "new": "8d4272"
+            },
+            {
+              "rva": "0x14b8b7f",
+              "orig": "418b0c90",
+              "new": "89d16690"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "first-person",
@@ -524,7 +741,7 @@
           "name": "cave_8f6ac00",
           "kind": "code",
           "size": 286,
-          "init": "488d3d{rel32:game+0xb0f8b50}e8{rel32:game+0x1000}8b05{rel32:game+0xe7c6400}ff05{rel32:game+0xe7c6400}a93f0000007505e805000000e9{rel32:cave_8f69b80+0x2ec}4883ec4831c048890424488944240848894424104889442418488944242048894424284889442430488944243848bf387790b3fd0b4695488d74241831d2e8{rel32:game+0x2d509d0}4885c07449488d3d{rel32:game+0xe6b6f10}e8{rel32:game+0x1050}488d442420506a01488d7c2410488d742428488d542418b96b50e7ef41b80600000041b901000000e8{rel32:game+0x1908520}4883c410488d3d{rel32:game+0xe6b6f10}e8{rel32:game+0x1000}4883c448c3cc4c8b25{rel32:game+0xdcdbcb0}4c3b25{rel32:game+0xe7c6408}74164c8925{rel32:game+0xe7c6408}c705{rel32:game+0xe7c6410,+4}84030000e9{rel32:cave_8f69b80+0x30}833d{rel32:game+0xe7c6410,+1}007406ff0d{rel32:game+0xe7c6410}e9{rel32:cave_8f69b80+0x30}cccccccccccc85c074154439f87410833d{rel32:game+0xe7c6410,+1}000f84{rel32:cave_8f69b80+0x317}39c0c3e9{rel32:cave_8f69b80+0x336}",
+          "init": "488d3d{rel32:game+0xb0f8b50}e8{rel32:game+0x1000}8b05{rel32:game+0xe7c7ec0}ff05{rel32:game+0xe7c7ec0}a93f0000007505e805000000e9{rel32:cave_8f69b80+0x2ec}4883ec4831c048890424488944240848894424104889442418488944242048894424284889442430488944243848bf387790b3fd0b4695488d74241831d2e8{rel32:game+0x2d509d0}4885c07449488d3d{rel32:game+0xe6b6f10}e8{rel32:game+0x1050}488d442420506a01488d7c2410488d742428488d542418b96b50e7ef41b80600000041b901000000e8{rel32:game+0x1908520}4883c410488d3d{rel32:game+0xe6b6f10}e8{rel32:game+0x1000}4883c448c3cc4c8b25{rel32:game+0xdcdbcb0}4c3b25{rel32:game+0xe7c7ec8}74164c8925{rel32:game+0xe7c7ec8}c705{rel32:game+0xe7c7ed0,+4}84030000e9{rel32:cave_8f69b80+0x30}833d{rel32:game+0xe7c7ed0,+1}007406ff0d{rel32:game+0xe7c7ed0}e9{rel32:cave_8f69b80+0x30}cccccccccccc85c074154439f87410833d{rel32:game+0xe7c7ed0,+1}000f84{rel32:cave_8f69b80+0x317}39c0c3e9{rel32:cave_8f69b80+0x336}",
           "align": 64
         },
         {
@@ -568,7 +785,7 @@
           "name": "cave_8f6ac00",
           "kind": "code",
           "size": 286,
-          "init": "488d3d{rel32:game+0xb0f8b50}e8{rel32:game+0x1000}8b05{rel32:game+0xe7c6400}ff05{rel32:game+0xe7c6400}a93f0000007505e805000000e9{rel32:cave_8f69b80+0x2ec}4883ec4831c048890424488944240848894424104889442418488944242048894424284889442430488944243848bf3a78a0e41e3d0763488d74241831d2e8{rel32:game+0x2d509d0}4885c07449488d3d{rel32:game+0xe6b6f10}e8{rel32:game+0x1050}488d442420506a01488d7c2410488d742428488d542418b9cf4a75c941b80600000041b901000000e8{rel32:game+0x1908520}4883c410488d3d{rel32:game+0xe6b6f10}e8{rel32:game+0x1000}4883c448c3cc4c8b25{rel32:game+0xdcdbcb0}4c3b25{rel32:game+0xe7c6408}74164c8925{rel32:game+0xe7c6408}c705{rel32:game+0xe7c6410,+4}84030000e9{rel32:cave_8f69b80+0x30}833d{rel32:game+0xe7c6410,+1}007406ff0d{rel32:game+0xe7c6410}e9{rel32:cave_8f69b80+0x30}cccccccccccc85c074154439f87410833d{rel32:game+0xe7c6410,+1}000f84{rel32:cave_8f69b80+0x317}39c0c3e9{rel32:cave_8f69b80+0x336}",
+          "init": "488d3d{rel32:game+0xb0f8b50}e8{rel32:game+0x1000}8b05{rel32:game+0xe7c7ec0}ff05{rel32:game+0xe7c7ec0}a93f0000007505e805000000e9{rel32:cave_8f69b80+0x2ec}4883ec4831c048890424488944240848894424104889442418488944242048894424284889442430488944243848bf3a78a0e41e3d0763488d74241831d2e8{rel32:game+0x2d509d0}4885c07449488d3d{rel32:game+0xe6b6f10}e8{rel32:game+0x1050}488d442420506a01488d7c2410488d742428488d542418b9cf4a75c941b80600000041b901000000e8{rel32:game+0x1908520}4883c410488d3d{rel32:game+0xe6b6f10}e8{rel32:game+0x1000}4883c448c3cc4c8b25{rel32:game+0xdcdbcb0}4c3b25{rel32:game+0xe7c7ec8}74164c8925{rel32:game+0xe7c7ec8}c705{rel32:game+0xe7c7ed0,+4}84030000e9{rel32:cave_8f69b80+0x30}833d{rel32:game+0xe7c7ed0,+1}007406ff0d{rel32:game+0xe7c7ed0}e9{rel32:cave_8f69b80+0x30}cccccccccccc85c074154439f87410833d{rel32:game+0xe7c7ed0,+1}000f84{rel32:cave_8f69b80+0x317}39c0c3e9{rel32:cave_8f69b80+0x336}",
           "align": 64
         },
         {
@@ -946,7 +1163,18 @@
           "orig": "89f981c900100000",
           "new": "400fb6cf80cd1090"
         }
-      ]
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x83f26a4",
+              "orig": "89f981c900100000",
+              "new": "400fb6cf80cd1090"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "ultrawide-21-9",
@@ -1033,9 +1261,272 @@
           "name": "cave_8f6b000",
           "kind": "code",
           "size": 945,
-          "init": "488d35{rel32:game+0xe7c6200}488d3d{rel32:game+0xe063630}ff4608448b4730448b4e04448946044489c025008400003d0084000075264489c825008400003d008400007417833601ff4668c7461401000000833e007405e862000000833e007518837e1400744b41f7c000840000750ec7461400000000eb39e87f000000c7473000000000c5f857c0c5f8114738c5f8114748c5f8114758c5f8114768c5f8114778c5f811873c040000c5f9d6874c040000488b3d{rel32:game+0xe064d48}e9{rel32:game+0x840f87a}c5f81005{rel32:game+0xd8269a0}c5f8114620c7462c00000000d905{rel32:game+0xd826980}d9e0d905{rel32:game+0xd826984}d9f3d95e18d905{rel32:game+0xd826988}d9e8d9c1dcc8dee9d9e1d9fad9f3d95e1cc38b05{rel32:game+0xe3be220}c4e1c22af841babd378635c441796ec2c4c14259f841bacdcccc3dc441796ec2c4c1425df8c5d057edc5fa107664c5f82ef5750b41ba00000040c4c1796ef2c5ca59f7c5ca594740c5fa104e18c5f25cc8c5fa114e18c5ca594744c5fa104e1cc5f25cc841ba0000c03fc441796ec2c4c1725dc841ba0000c0bfc441796ec2c4c1725fc8c5fa114e1cc5fa106660c5f82ee5750b41ba0000a040c4c1796ee24489c8f7d04421c0a9001000007404c5da58e4a900400000741041ba0000003fc441796ec2c4c15a59e041ba00000043c441796ec2c4c15a5de041ba0000803ec441796ec2c4c15a5fe0c5fa116660c5da59474c41ba00008040c441796ec2c4c279b9e0c5da594f4841ba6666663fc441796ec2c4c271bde0c5da59e741ba00000080c441796ecad9461cd9fbd95e70d95e74d94618d9fbd95e78d95e7cc5fa104670c5fa104e74c5fa105678c5fa105e7cc5fa115630c5fa115e34c7463800000000c7463c00000000c5e259f0c4c14857f1c5fa117640c5ea59f0c5fa117644c5fa114e48c7464c00000000c5e259f1c5fa117650c5ea59f1c4c14857f1c5fa117654c5fa114658c7465c00000000c5da59473cc4e27918c0c5da594f38c4e27918c9c5f8105620c4e279bc5640c4e271b85630c5fa104754c5fa5c4750c5fa59c4c5f8115620c5fa584628c5fa114628c35056488d35{rel32:game+0xe7c6200}ff460c833e000f84a3000000ff4610488b463048898580f1ffff8b4638898588f1ffff488b464048898590f1ffff8b4648898598f1ffff488b4650488985a0f1ffff8b46588985a8f1ffff488b4620488985b0f1ffff8b46288985b8f1ffff488b4630488905{rel32:game+0xd826970}8b46388905{rel32:game+0xd826978}488b4640488905{rel32:game+0xd826980}8b46488905{rel32:game+0xd826988}488b4650488905{rel32:game+0xd826990}8b46588905{rel32:game+0xd826998}488b4620488905{rel32:game+0xd8269a0}8b46288905{rel32:game+0xd8269a8}5e584c8db580f1ffffe9{rel32:game+0xa79b53}",
+          "init": "488d35{rel32:game+0xe7c7e00}488d3d{rel32:game+0xe063630}ff4608448b4730448b4e04448946044489c025008400003d0084000075264489c825008400003d008400007417833601ff4668c7461401000000833e007405e862000000833e007518837e1400744b41f7c000840000750ec7461400000000eb39e87f000000c7473000000000c5f857c0c5f8114738c5f8114748c5f8114758c5f8114768c5f8114778c5f811873c040000c5f9d6874c040000488b3d{rel32:game+0xe064d48}e9{rel32:game+0x840f87a}c5f81005{rel32:game+0xd8269a0}c5f8114620c7462c00000000d905{rel32:game+0xd826980}d9e0d905{rel32:game+0xd826984}d9f3d95e18d905{rel32:game+0xd826988}d9e8d9c1dcc8dee9d9e1d9fad9f3d95e1cc38b05{rel32:game+0xe3be220}c4e1c22af841babd378635c441796ec2c4c14259f841bacdcccc3dc441796ec2c4c1425df8c5d057edc5fa107664c5f82ef5750b41ba00000040c4c1796ef2c5ca59f7c5ca594740c5fa104e18c5f25cc8c5fa114e18c5ca594744c5fa104e1cc5f25cc841ba0000c03fc441796ec2c4c1725dc841ba0000c0bfc441796ec2c4c1725fc8c5fa114e1cc5fa106660c5f82ee5750b41ba0000a040c4c1796ee24489c8f7d04421c0a9001000007404c5da58e4a900400000741041ba0000003fc441796ec2c4c15a59e041ba00000043c441796ec2c4c15a5de041ba0000803ec441796ec2c4c15a5fe0c5fa116660c5da59474c41ba00008040c441796ec2c4c279b9e0c5da594f4841ba6666663fc441796ec2c4c271bde0c5da59e741ba00000080c441796ecad9461cd9fbd95e70d95e74d94618d9fbd95e78d95e7cc5fa104670c5fa104e74c5fa105678c5fa105e7cc5fa115630c5fa115e34c7463800000000c7463c00000000c5e259f0c4c14857f1c5fa117640c5ea59f0c5fa117644c5fa114e48c7464c00000000c5e259f1c5fa117650c5ea59f1c4c14857f1c5fa117654c5fa114658c7465c00000000c5da59473cc4e27918c0c5da594f38c4e27918c9c5f8105620c4e279bc5640c4e271b85630c5fa104754c5fa5c4750c5fa59c4c5f8115620c5fa584628c5fa114628c35056488d35{rel32:game+0xe7c7e00}ff460c833e000f84a3000000ff4610488b463048898580f1ffff8b4638898588f1ffff488b464048898590f1ffff8b4648898598f1ffff488b4650488985a0f1ffff8b46588985a8f1ffff488b4620488985b0f1ffff8b46288985b8f1ffff488b4630488905{rel32:game+0xd826970}8b46388905{rel32:game+0xd826978}488b4640488905{rel32:game+0xd826980}8b46488905{rel32:game+0xd826988}488b4650488905{rel32:game+0xd826990}8b46588905{rel32:game+0xd826998}488b4620488905{rel32:game+0xd8269a0}8b46288905{rel32:game+0xd8269a8}5e584c8db580f1ffffe9{rel32:game+0xa79b53}",
           "align": 64
         }
+      ]
+    },
+    {
+      "id": "gyro-aim",
+      "feature": "camera.gyro_aim",
+      "label": "Gyro aim",
+      "author": "ZiZc3",
+      "description": "Aim by moving your controller: hold L2 and turn the controller, the camera follows. Works in third person, first person and when aiming down sights.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x8412402",
+          "orig": "83bbb005000000",
+          "new": "e9{rel32:cave_8f6a600+0x0}9090"
+        }
+      ],
+      "memory": [
+        {
+          "name": "cave_8f6a600",
+          "kind": "code",
+          "size": 512,
+          "init": "50488d0d{rel32:game+0xe063630}4839cb753d85c07539807dac007433488dbd60ffffff488d35{rel32:game+0xe7c6b00}488b15{rel32:game+0xdcec6c0}8b0d{rel32:game+0xe7c7e00}4989e34883e4f04883ec104c891c24e853000000488b24245883bbb005000000e9{rel32:game+0x8412409}b80ad7233c660f6ed031c0660f6ec80f2fc87606f30f5cc8eb030f28c831c00f2fd17205660f6ec0c3660f6ed80f2fc37608f30f5cca0f28c1c3f30f5cd10f28c2c3f30f1efa4c8b4750b8bd378635ff4618660f6ec04c89c0482b067807f3480f2ae0eb154989c183e00149d1e94909c1f3490f2ae1f30f58e4f30f59e0b86f12033b4c8906660f6ec00f2fe0760eb8cdcccc3d660f6ec00f2fc47709b8cdcccc3c660f6ee041b90ad7a33d31c041b80000804066410f6ed14531c9f30f1044071cf30f104c06080f2ec07a1a66410f6ed80f2fc3771041ba000080c066410f6eda0f2fd876030f28c1f30f5cc1f30f59c2f30f58c10f2ec07b0566410f6ec1f30f114406084883c0044883f80c75ac85c90f85{rel32:cave_8f6a800+0x133}0fba2708720631c0894614c34885d2740e4883ba980f0000000f85{rel32:cave_8f6a800+0x133}f30f104608f30f105e0cb80000003ff30f105610ff461c0f28c80f28ebf30f107f28f30f10772cf30f59ebf30f59c8f30f58cd0f28eaf30f59eaf30f58cd660f6ee8f30f51c90f2fcd761cf30f59def30f59c7f30f595730f30f58c3f30f58c20f28f0f30f5ef131c0660f6ee88b461483f8",
+          "align": 64
+        },
+        {
+          "name": "cave_8f6a800",
+          "kind": "code",
+          "size": 308,
+          "init": "057706ffc0894614c30f28c6440f28d54889f7e8{rel32:cave_8f6a600+0x57}0f28f00f28c7e8{rel32:cave_8f6a600+0x57}f3440f5cd6f3440f59d4f30f59e0440f2ed5440f28dc7a0d750b0f2ee57a060f84eb000000e8{rel32:cave_8f6bc00+0xdb}4885c07504ff4724c331d2660f6ec2440f2ed07a02744af30f1000badb0f4940660f6ecaf3410f5cc20f2fc1760fbadb0fc940660f6ecaf30f5cc1eb1bbadb0f49c0660f6eca0f2fc8760dbadb0fc940660f6ecaf30f58c10f2ec07a04f30f110031d2660f6ec2410f2ec37a027474f30f1048e031d2f30f106004660f6ed20f2fd1f3410f58e3f30f1040e4760ebacdccccbf660f6ed20f2fca7709ba3333b3bf660f6eca31d2660f6ed20f2fc2760ebacdcccc3f660f6ed20f2fd07709ba3333b33f660f6ec20f2fe077120f2fcc770a0f2ee40f28c47b05eb080f28c1f30f114004ff4720c3",
+          "align": 64
+        },
+        {
+          "name": "cave_8f6bc00",
+          "kind": "code",
+          "size": 458,
+          "init": "31c00f28e8660f6ed00f2fd17606f30f5cd1eb030f28d131c0660f6ed80f2fdd7606f30f5cddeb030f28dd31c0660f6ec00f2ec27a0d750b0f2ec37a060f84970000000f2fda76090f28e2f30f5ee3eb070f28e3f30f5ee20f28f4b816733ebdf30f59f4660f6ec0b84423233e66440f6ec0b82cbea7bef30f59c6660f6ef80f2fdaf3410f58c0f30f59c6f30f58c7f30f59c6f30f59c4f30f58c47610b8db0fc93f660f6ed0f30f5cd00f28c231c0660f6ed00f2fd17610b8db0f4940660f6ec8f30f5cc80f28c131c0660f6ec80f2fcd7607f30f5cc80f28c1c3488b05{rel32:game+0xadb8a30}b9ffffffff31d24839c10f83d4000000a8070f85cc000000488b80300200004839c10f83bc000000a80f0f85b4000000488b08488d15{rel32:game+0xa2df1d8}4839d17509488d90702e0000eb19488d35{rel32:game+0xa2def70}31d24839f10f858a000000488d90a02c000031c9f30f104834f3440f100a660f6ec1f30f5c4030e8a3feffffb8db0f4940f3440f5cc8660f6ec8440f2fc97610b8db0fc940660f6ec8f3440f5cc9eb1db8db0f49c0660f6ec8410f2fc9760eb8db0fc940660f6ec8f3440f58c931c0660f6ec8410f2fc97609f3410f5cc9440f28c9b80000803e660f6ec831c0410f2fc9480f46d04889d0c3",
+          "align": 64
+        }
+      ]
+    },
+    {
+      "id": "gore-bodies",
+      "feature": "content.gore",
+      "label": "Gore on dead bodies",
+      "author": "ZiZc3",
+      "description": "Dead bodies can still lose limbs and the head when you shoot them.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x603702e",
+          "orig": "10270000",
+          "new": "ffffff7f"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x5f3ccce",
+              "orig": "10270000",
+              "new": "ffffff7f"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dismember-25",
+      "feature": "content.dismemberment",
+      "label": "Dismemberment 25%",
+      "author": "ZiZc3",
+      "description": "Every hit on a limb or the head has at least a 25% chance to cut it off, whole arms and legs too. Use only one Dismemberment patch.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x50f3bb8",
+          "orig": "48214d80",
+          "new": "0f1f4000"
+        },
+        {
+          "rva": "0x50f36d2",
+          "orig": "c5f057c9c5f82ec1",
+          "new": "e9{rel32:cave_8f6ab60+0x0}909090"
+        }
+      ],
+      "memory": [
+        {
+          "name": "cave_8f6ab60",
+          "kind": "code",
+          "size": 59,
+          "init": "488d64248050488b85b0feffff4885c0741383787800740db80000803ec5f96ec8c5fa5fc158488da42480000000c5f057c9c5f82ec1e9{rel32:game+0x50f36da}",
+          "align": 32
+        }
+      ]
+    },
+    {
+      "id": "dismember-50",
+      "feature": "content.dismemberment",
+      "label": "Dismemberment 50%",
+      "author": "ZiZc3",
+      "description": "Every hit on a limb or the head has at least a 50% chance to cut it off, whole arms and legs too. Use only one Dismemberment patch.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x50f3bb8",
+          "orig": "48214d80",
+          "new": "0f1f4000"
+        },
+        {
+          "rva": "0x50f36d2",
+          "orig": "c5f057c9c5f82ec1",
+          "new": "e9{rel32:cave_8f6ab60+0x0}909090"
+        }
+      ],
+      "memory": [
+        {
+          "name": "cave_8f6ab60",
+          "kind": "code",
+          "size": 59,
+          "init": "488d64248050488b85b0feffff4885c0741383787800740db80000003fc5f96ec8c5fa5fc158488da42480000000c5f057c9c5f82ec1e9{rel32:game+0x50f36da}",
+          "align": 32
+        }
+      ]
+    },
+    {
+      "id": "dismember-100",
+      "feature": "content.dismemberment",
+      "label": "Dismemberment 100%",
+      "author": "ZiZc3",
+      "description": "Every hit on a limb or the head cuts it off with one shot, whole arms and legs too. Use only one Dismemberment patch.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x50f3bb8",
+          "orig": "48214d80",
+          "new": "0f1f4000"
+        },
+        {
+          "rva": "0x50f36d2",
+          "orig": "c5f057c9c5f82ec1",
+          "new": "e9{rel32:cave_8f6ab60+0x0}909090"
+        }
+      ],
+      "memory": [
+        {
+          "name": "cave_8f6ab60",
+          "kind": "code",
+          "size": 59,
+          "init": "488d64248050488b85b0feffff4885c0741383787800740db80000803fc5f96ec8c5fa5fc158488da42480000000c5f057c9c5f82ec1e9{rel32:game+0x50f36da}",
+          "align": 32
+        }
+      ]
+    },
+    {
+      "id": "no-criminal-profile",
+      "feature": "game.no_criminal_profile",
+      "label": "No criminal profile",
+      "author": "ZiZc3",
+      "description": "Crimes no longer lower your criminal profile. It always shows Professional, like a new game, also on old saves.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x8f6aba0",
+          "orig": "0000000000000000000000000000000000000000000000000000",
+          "new": "6a00c5f25f0c24488d642408c4c17a118e44010000e95fefebfc"
+        },
+        {
+          "rva": "0x5e29b10",
+          "orig": "c4c17a118e44010000",
+          "new": "e98b10140390909090"
+        },
+        {
+          "rva": "0x1642672",
+          "orig": "0f8615010000",
+          "new": "e91601000090"
+        },
+        {
+          "rva": "0x6cb1aba",
+          "orig": "48638048010000",
+          "new": "31c00f1f440000"
+        }
+      ]
+    },
+    {
+      "id": "fov",
+      "feature": "camera.fov",
+      "label": "Field of view (third person)",
+      "author": "ZiZc3, HSgod (Kemerd/VIctory-NVIDIA-RT filter, GPL-3.0)",
+      "description": "Widens the third-person field of view. 100 = game default. A game-driven code cave does the work (no resident engine); the chosen preset applies at the next launch. Not together with Ultrawide (both hook the same perspective function).",
+      "apply": "launch",
+      "default": false,
+      "memory": [
+        {
+          "name": "cave",
+          "kind": "code",
+          "size": 302,
+          "init": "e86e000000e9{rel32:game+0xa7a363}e864000000c4e3792285d4f1ffff01e9{rel32:game+0xa7a454}5051524969d4b00000004801da8b0d{rel32:game+0xe7bbb18}8b82101d0000e8510000008982101d00005a5958f605{rel32:game+0xd826a14,+1}04e9{rel32:game+0xa7862c}5051c5f97ec9c5f97ec0e82d000000c5f96ec05958c5fa118bdc060000e9{rel32:game+0x196c044}50518b0d{rel32:game+0xe7bbb18}8b85d0f1ffffe807000000c5f96ec05958c381e92301df3f81f92c1a09000f878e0000003d000020430f838300000050488d05{rel32:game+0xe7c7f80}e8{rel32:fpcave+0x0}75044883c0088b0885c975098b88881f70fb67e30383e9645885c97509833d{rel32:game+0x9ec9f00,+1}0074504883ec08894c2404890424d90424c7042435fa0e3cd80c24d9f2ddd8d9c0d80d{rel32:game+0x9ec9f00}dec1d9c0da4c2404c704240ad7233cd80c24dec1d9e8d9f3c70424e12ee542d80c24d91c248b04244883c408c3",
+          "align": 16
+        },
+        {
+          "name": "fpcave",
+          "kind": "code",
+          "size": 80,
+          "init": "50518b0d{rel32:game+0xd827360}67e32dffc981e1d42b57004869c110010000488b0d{rel32:game+0xd827368}e3154801c86a10598178105eea952b740b4883c010e2f14885e4eb10488b40184885c074f283b898000000025958c3",
+          "align": 8
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0xa7a35b",
+          "orig": "c5fa1085d0f1ffff",
+          "new": "e9{rel32:cave+0x0}0f1f00"
+        },
+        {
+          "rva": "0xa7a44c",
+          "orig": "c5fb1085d0f1ffff",
+          "new": "e9{rel32:cave+0xa}0f1f00"
+        },
+        {
+          "rva": "0xa78625",
+          "orig": "f605e8e3da0c04",
+          "new": "e9{rel32:cave+0x1e}6690"
+        },
+        {
+          "rva": "0x196c03c",
+          "orig": "c5fa118bdc060000",
+          "new": "e9{rel32:cave+0x51}0f1f00"
+        },
+        {
+          "rva": "0x9ec9f08",
+          "orig": "00000000",
+          "new": "{u32:fov}"
+        }
+      ],
+      "settings": [
+        {
+          "id": "fov",
+          "label": "Field of view",
+          "type": "choice",
+          "values": [
+            110,
+            120,
+            130,
+            140
+          ],
+          "names": [
+            "110 %",
+            "120 %",
+            "130 %",
+            "140 %"
+          ],
+          "default": 110,
+          "apply": "launch"
+        }
+      ],
+      "excludes": [
+        "display.aspect"
       ]
     }
   ]

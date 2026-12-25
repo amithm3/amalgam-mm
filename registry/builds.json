@@ -24,15 +24,15 @@
       "regions": [
         {
           "kind": "code",
-          "start": "0x8f69500",
+          "start": "0x8f6b300",
           "end": "0x8f6c000",
-          "note": "end of the last text page, zero-filled; VI-Patch, LPZ Framegen and Amalgam place code here. 0x8f69300..0x8f69500 is reserved for the host's one-shot DirectMemory-allocator cave: stock-safe (mods place there) and BELOW every gk frame-gen claim (gk's lowest is 0x8f69500), so it never trips gk's code-integrity check. 0x8f692e0..0x8f69300 stays excluded (NOT safe -- crashed the console)."
+          "note": "The last text page's trailing zero-fill. ps5debug-NG dumps of 01.002.001 in gameplay (2026-12-06) proved ONLY 0x8f6b300..0x8f6c000 stays all-zero under a 31-fix load; the game populates 0x8f69500..0x8f6b300 once in the world (afaf.. data + pointers), so caves placed there were clobbered and big loadouts crashed ~76s in. Plugin caves that do not fit this ~3.3 KB tail overflow into the near DirectMemory pool (reliable). 0x8f69300..0x8f69500 stays reserved for the host's one-shot DirectMemory-allocator cave; 0x8f692e0..0x8f69300 is excluded (NOT safe -- crashed the console)."
         },
         {
           "kind": "rodata",
-          "start": "0xa3ef400",
-          "end": "0xa3ef800",
-          "note": "Zero in the file AND while the game runs (console dump, 2026-12-04). The RELRO tail from 0xa3ef800 is written by the game at runtime (it is zero in the file and when the game is patched at launch, but not after): plugin data placed there was overwritten and dulled the image. The manager's Mods tab uses 0xa3eda40..0xa3ef400."
+          "start": "0xa3efcb0",
+          "end": "0xa3f0000",
+          "note": "Zero in the file AND while the game runs. ps5debug-NG dump of 01.002.001 in gameplay (2026-12-06, under ViceTuner FG) showed this whole RELRO pad is all-zero up to 0xa3f0000, where the game's own data table begins; the earlier 0xa3ef800 boundary in this note was conservative. The Mods tab now uses 0xa3ee2f0..0xa3efcb0 (moved up off ViceTuner's VTFG struct at 0xa3eda40..0xa3ee2f0), leaving this 848 B tail for plugin rodata caves."
         },
         {
           "kind": "data",
@@ -40,7 +40,32 @@
           "end": "0xe7c6000",
           "note": "bss page slack; Amalgam's Settings-tab values and members"
         }
-      ]
+      ],
+      "pool": true
+    },
+    {
+      "id": "01.003.001",
+      "title": "GTA VI PPSA01547 01.003.001",
+      "fingerprint": [
+        {
+          "rva": "0x1000",
+          "bytes": "8d70ff48c7c1ffffffff4c89c24887f3"
+        },
+        {
+          "rva": "0x100000",
+          "bytes": "d000000084c00f8431b50000498b064c"
+        },
+        {
+          "rva": "0x3000000",
+          "bytes": "20458b650c4d85e47436498b4d1049c1"
+        },
+        {
+          "rva": "0x7000000",
+          "bytes": "ffffe8690601f94885c00f8485290000"
+        }
+      ],
+      "note": "No free regions and no extra code pool are listed yet: nothing placed by the manager has been tested in this build. Fixes that need memory are refused until they are.",
+      "regions": []
     }
   ]
 }

@@ -1,0 +1,1823 @@
+{
+  "standard": 1,
+  "id": "vicetuner",
+  "name": "ViceTuner",
+  "short": "ViceTuner",
+  "author": "HSgod",
+  "license": "GPL-3.0",
+  "version": "2.1.0-r2",
+  "credits": "HSgod (https://github.com/HSgod/ps5-fpsunlocker-gta6). HSgod credits illusionyy (120 Hz method), Eizovoid (close-game lead), Criminai (fwTimer offsets), OverkillLabs3 (graphics-settings map, resolution rounding) and armanate (runtime patcher). Not ported (they need HSgod's own runtime code): HDMI 120 Hz negotiation, pro_highres and base_highres heap expansion, and his frame generation.",
+  "builds": [
+    "01.002.001",
+    "01.003.001"
+  ],
+  "fixes": [
+    {
+      "id": "framegen",
+      "feature": "framegen",
+      "label": "ViceTuner frame generation",
+      "apply": "launch",
+      "default": false,
+      "description": "ViceTuner's native PS5 frame generation (30->60 or 40->80). Runs as ViceTuner's own resident engine, out of the game executable with conflict-safety, so it coexists with the other mods.",
+      "service": {
+        "elf": "vicetuner-engine.elf",
+        "source": "https://github.com/HSgod/ps5-fpsunlocker-gta6/releases/tag/v2.1.0",
+        "note": "ViceTuner v2.1.0's own daemon, driven through /data/vicetuner/config.txt with its extra patches off (the manager's plugins own those)"
+      },
+      "settings": [
+        {
+          "id": "fps",
+          "label": "FPS cap",
+          "type": "choice",
+          "values": [
+            30,
+            40,
+            60
+          ],
+          "names": [
+            "30 (to 60 FG)",
+            "40 (to 80 FG)",
+            "60"
+          ],
+          "default": 40,
+          "apply": "launch",
+          "deliver": {
+            "service": "fps"
+          }
+        },
+        {
+          "id": "scale",
+          "label": "Render scale",
+          "type": "choice",
+          "values": [
+            50,
+            55,
+            60,
+            65
+          ],
+          "names": [
+            "50 %",
+            "55 %",
+            "60 %",
+            "65 %"
+          ],
+          "default": 55,
+          "apply": "launch",
+          "deliver": {
+            "service": "res_pct"
+          }
+        },
+        {
+          "id": "drs",
+          "label": "Live dynamic resolution (DRS)",
+          "type": "choice",
+          "default": 0,
+          "apply": "launch",
+          "values": [
+            0,
+            30,
+            40,
+            60
+          ],
+          "names": [
+            "Off",
+            "Hold 30 FPS",
+            "Hold 40 FPS",
+            "Hold 60 FPS"
+          ]
+        },
+        {
+          "id": "lfc",
+          "label": "VRR LFC (120 Hz VRR smoothness)",
+          "type": "bool",
+          "default": 0,
+          "apply": "launch"
+        },
+        {
+          "id": "highres",
+          "label": "HighRes heap (render scale over 66%)",
+          "type": "bool",
+          "default": 0,
+          "apply": "launch"
+        },
+        {
+          "id": "anti_downgrade",
+          "label": "Anti-downgrade (sky fix, LOD & quality lock)",
+          "type": "bool",
+          "default": 0,
+          "apply": "launch"
+        },
+        {
+          "id": "no_ca",
+          "label": "No chromatic aberration",
+          "type": "bool",
+          "default": 0,
+          "apply": "launch"
+        },
+        {
+          "id": "no_grain",
+          "label": "No film grain",
+          "type": "bool",
+          "default": 0,
+          "apply": "launch"
+        },
+        {
+          "id": "preset",
+          "label": "Color profile (ReShade timecycle)",
+          "type": "choice",
+          "values": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15
+          ],
+          "names": [
+            "Stock",
+            "Vice City Neon",
+            "Crisp & Clear",
+            "Filmic Cinema",
+            "Clear Night",
+            "Miami Sunset",
+            "OLED True Black",
+            "Natural Daylight",
+            "Gritty Liberty",
+            "Neo-Noir B&W",
+            "Cyberpunk 2084",
+            "80s VHS Retro",
+            "Tropical HDR",
+            "Teal & Orange",
+            "Vintage Sepia",
+            "Emerald Cinema"
+          ],
+          "default": 0,
+          "apply": "launch"
+        }
+      ],
+      "claims": [
+        {
+          "rva": "0x8f69000",
+          "len": 768,
+          "what": "ViceTuner hook/stub code (reserve its preferred slot so it never falls back onto plugin caves)"
+        },
+        {
+          "rva": "0x8f6a800",
+          "len": 512,
+          "what": "ViceTuner timecycle/camera-FOV/aspect caves (reserve preferred slot; measured 0x8f6a800..0x8f6a96f)"
+        }
+      ]
+    },
+    {
+      "id": "fps-cap",
+      "feature": "timing.fps_cap",
+      "label": "FPS cap",
+      "description": "The game is held at the chosen frame rate, and the fwTimer floor drops from 1/30 s to 1/3000 s so it runs at normal speed above 30 FPS.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f73e51",
+          "orig": "8b831c0e0000",
+          "new": "b8{u32:fps}90"
+        },
+        {
+          "rva": "0x40d2be1",
+          "orig": "418b8604020000",
+          "new": "b8{u32:fps}6690"
+        },
+        {
+          "rva": "0x3f73ecd",
+          "orig": "8b8014060000",
+          "new": "b8b80b000090"
+        },
+        {
+          "rva": "0x41ec831",
+          "orig": "c5fa110567ec9b06",
+          "new": "9090909090909090"
+        }
+      ],
+      "settings": [
+        {
+          "id": "fps",
+          "label": "Frame rate",
+          "type": "choice",
+          "values": [
+            30,
+            40,
+            45,
+            50,
+            60,
+            120
+          ],
+          "names": [
+            "30",
+            "40",
+            "45",
+            "50",
+            "60",
+            "120 (needs 120 Hz)"
+          ],
+          "default": 60,
+          "apply": "launch"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3d1dd04",
+              "orig": "8b831c0e0000",
+              "new": "b8{u32:fps}90"
+            },
+            {
+              "rva": "0x3fc24f1",
+              "orig": "418b8604020000",
+              "new": "b8{u32:fps}6690"
+            },
+            {
+              "rva": "0x3d1dd80",
+              "orig": "8b8014060000",
+              "new": "b8b80b000090"
+            },
+            {
+              "rva": "0x409e2a1",
+              "orig": "c5fa1105373da606",
+              "new": "9090909090909090"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "render-scale",
+      "feature": "render.scale",
+      "label": "Render resolution (ViceTuner)",
+      "description": "TAA2U (base PS5) and PSSR (Pro) render at the chosen share of 4K, rounded so width and height stay multiples of 4 (HSgod's computation). Above 67 % needs HSgod's high-resolution heap, which isn't ported.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x62eadc0",
+          "orig": "c4e2791805230c9903c5f8138790000000c3",
+          "new": "b8{pick:pct|50=9607003f;55=63d40c3f;60=2fa1193f;65=fc6d263f;67=40b22a3f}898790000000898794000000c3"
+        },
+        {
+          "rva": "0x62e6bc5",
+          "orig": "4181f870080000751a81f9",
+          "new": "b8{pick:pct|50=9607003f;55=63d40c3f;60=2fa1193f;65=fc6d263f;67=40b22a3f}c5f96ec0eb37"
+        }
+      ],
+      "settings": [
+        {
+          "id": "pct",
+          "label": "Scale",
+          "type": "choice",
+          "values": [
+            50,
+            55,
+            60,
+            65,
+            67
+          ],
+          "names": [
+            "50 % (1920x1080)",
+            "55 % (2112x1188)",
+            "60 % (2304x1296)",
+            "65 % (2496x1404)",
+            "67 % (2560x1440)"
+          ],
+          "default": 50,
+          "apply": "launch"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x61f98e0",
+              "orig": "c4e27918051b099e03c5f8138790000000c3",
+              "new": "b8{pick:pct|50=9607003f;55=63d40c3f;60=2fa1193f;65=fc6d263f;67=40b22a3f}898790000000898794000000c3"
+            },
+            {
+              "rva": "0x61f56e5",
+              "orig": "4181f870080000751a81f9",
+              "new": "b8{pick:pct|50=9607003f;55=63d40c3f;60=2fa1193f;65=fc6d263f;67=40b22a3f}c5f96ec0eb37"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "output-res",
+      "feature": "display.output_res",
+      "label": "Output resolution",
+      "description": "The game outputs at 1440p or 1080p instead of 4K.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f73db4",
+          "orig": "8b83100e0000",
+          "new": "b8{pick:out|1440=000a0000;1080=80070000}90"
+        },
+        {
+          "rva": "0x3f73dc9",
+          "orig": "8b83140e0000",
+          "new": "b8{pick:out|1440=a0050000;1080=38040000}90"
+        },
+        {
+          "rva": "0x3f73dd7",
+          "orig": "8b8b140e0000",
+          "new": "b9{pick:out|1440=a0050000;1080=38040000}90"
+        }
+      ],
+      "settings": [
+        {
+          "id": "out",
+          "label": "Output",
+          "type": "choice",
+          "values": [
+            1440,
+            1080
+          ],
+          "names": [
+            "2560x1440",
+            "1920x1080"
+          ],
+          "default": 1440,
+          "apply": "launch"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3d1dc67",
+              "orig": "8b83100e0000",
+              "new": "b8{pick:out|1440=000a0000;1080=80070000}90"
+            },
+            {
+              "rva": "0x3d1dc7c",
+              "orig": "8b83140e0000",
+              "new": "b8{pick:out|1440=a0050000;1080=38040000}90"
+            },
+            {
+              "rva": "0x3d1dc8a",
+              "orig": "8b8b140e0000",
+              "new": "b9{pick:out|1440=a0050000;1080=38040000}90"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "pro-rt-half",
+      "feature": "render.pro_rt_half",
+      "label": "Half-resolution ray tracing (PS5 Pro)",
+      "description": "PS5 Pro only: ray-traced effects at half resolution.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x6326444",
+          "orig": "8b4f54",
+          "new": "31c990"
+        },
+        {
+          "rva": "0x62fee1f",
+          "orig": "458b7e54",
+          "new": "4531ff90"
+        },
+        {
+          "rva": "0x630e948",
+          "orig": "8bb864040000",
+          "new": "31ff90909090"
+        },
+        {
+          "rva": "0x2998c33",
+          "orig": "8bb864040000",
+          "new": "31ff90909090"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x6235d24",
+              "orig": "8b4f54",
+              "new": "31c990"
+            },
+            {
+              "rva": "0x620e6ff",
+              "orig": "458b7e54",
+              "new": "4531ff90"
+            },
+            {
+              "rva": "0x621e228",
+              "orig": "8bb864040000",
+              "new": "31ff90909090"
+            },
+            {
+              "rva": "0x28821c3",
+              "orig": "8bb864040000",
+              "new": "31ff90909090"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "pro-taa2u",
+      "feature": "render.pro_taa2u",
+      "label": "TAA2U instead of PSSR (PS5 Pro)",
+      "description": "PS5 Pro only: uses the TAA2U scale path instead of PSSR.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x2afc2c9",
+          "orig": "ff5010",
+          "new": "909090"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x299b0d9",
+              "orig": "ff5010",
+              "new": "909090"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "low-shadows-1",
+      "feature": "graphics.low_shadows",
+      "label": "Lighter shadows (level 1)",
+      "description": "Shadow map tier 1 (1280).",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f74417",
+          "orig": "8b83640c0000",
+          "new": "b80100000090"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3d1e2d8",
+              "orig": "8b83640c0000",
+              "new": "b80100000090"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "low-shadows-2",
+      "feature": "graphics.low_shadows",
+      "label": "Lighter shadows (level 2)",
+      "description": "Level 1 plus lighter shadow cascades.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f74417",
+          "orig": "8b83640c0000",
+          "new": "b80100000090"
+        },
+        {
+          "rva": "0x3f74350",
+          "orig": "8b8068050000",
+          "new": "31c090909090"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3d1e2d8",
+              "orig": "8b83640c0000",
+              "new": "b80100000090"
+            },
+            {
+              "rva": "0x3d1e211",
+              "orig": "8b8068050000",
+              "new": "31c090909090"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "low-shadows-3",
+      "feature": "graphics.low_shadows",
+      "label": "Lighter shadows (level 3)",
+      "description": "Level 2 plus two more shadow features off.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f74417",
+          "orig": "8b83640c0000",
+          "new": "b80100000090"
+        },
+        {
+          "rva": "0x3f74350",
+          "orig": "8b8068050000",
+          "new": "31c090909090"
+        },
+        {
+          "rva": "0x41bc678",
+          "orig": "8a884d050000",
+          "new": "b10090909090"
+        },
+        {
+          "rva": "0x2f2e07d",
+          "orig": "8a8b3c010000",
+          "new": "b10090909090"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3d1e2d8",
+              "orig": "8b83640c0000",
+              "new": "b80100000090"
+            },
+            {
+              "rva": "0x3d1e211",
+              "orig": "8b8068050000",
+              "new": "31c090909090"
+            },
+            {
+              "rva": "0x2238f88",
+              "orig": "8a884d050000",
+              "new": "b10090909090"
+            },
+            {
+              "rva": "0x2eaba7d",
+              "orig": "8a8b3c010000",
+              "new": "b10090909090"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "low-reflections",
+      "feature": "graphics.low_reflections",
+      "label": "Lighter reflections",
+      "description": "Smaller reflection map.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f73f11",
+          "orig": "83bb880c000000",
+          "new": "39c09090909090"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3d1ddc4",
+              "orig": "83bb880c000000",
+              "new": "39c09090909090"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "low-volumetrics",
+      "feature": "graphics.low_volumetrics",
+      "label": "Lighter volumetrics",
+      "description": "Volumetric raymarch and light at tier 0.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f741b9",
+          "orig": "8b83a80d0000",
+          "new": "31c090909090"
+        },
+        {
+          "rva": "0x3f741c5",
+          "orig": "8b83a40d0000",
+          "new": "31c090909090"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3d1e06c",
+              "orig": "8b83a80d0000",
+              "new": "31c090909090"
+            },
+            {
+              "rva": "0x3d1e078",
+              "orig": "8b83a40d0000",
+              "new": "31c090909090"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "low-bvh",
+      "feature": "graphics.low_bvh",
+      "label": "Lighter ray-tracing (BVH)",
+      "description": "Lighter ray-tracing acceleration structure.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f7444f",
+          "orig": "8b83bc0c0000",
+          "new": "31c090909090"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3d1e310",
+              "orig": "8b83bc0c0000",
+              "new": "31c090909090"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "lod-scale",
+      "feature": "graphics.lod_scale",
+      "label": "Level of detail",
+      "description": "Distance scale for level-of-detail switching.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f73f47",
+          "orig": "c5fa1083e80c0000c5fa1105b1298209",
+          "new": "b8{pick:lod|50=0000003f;60=9a99193f;70=3333333f;80=cdcc4c3f;90=6666663f}c5f96ec08905{rel32:game+0xd796908}90"
+        }
+      ],
+      "settings": [
+        {
+          "id": "lod",
+          "label": "LOD scale",
+          "type": "choice",
+          "values": [
+            50,
+            60,
+            70,
+            80,
+            90
+          ],
+          "names": [
+            "50 %",
+            "60 %",
+            "70 %",
+            "80 %",
+            "90 %"
+          ],
+          "default": 80,
+          "apply": "launch"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3d1ddfa",
+              "orig": "c5fa1083e80c0000c5fa11053e459909",
+              "new": "b8{pick:lod|50=0000003f;60=9a99193f;70=3333333f;80=cdcc4c3f;90=6666663f}c5f96ec08905{rel32:game+0xd6b2348}90"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "no-motion-blur",
+      "feature": "postfx.no_motion_blur",
+      "label": "No motion blur",
+      "description": "Motion blur off: mov al,[rax+0x528] -> xor al,al at both sites.",
+      "apply": "paused",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x4067792",
+          "orig": "8a8028050000",
+          "new": "30c090909090"
+        },
+        {
+          "rva": "0x64bbf36",
+          "orig": "8a8028050000",
+          "new": "30c090909090"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3f53ac2",
+              "orig": "8a8028050000",
+              "new": "30c090909090"
+            },
+            {
+              "rva": "0x63d20f6",
+              "orig": "8a8028050000",
+              "new": "30c090909090"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "close-fix",
+      "feature": "system.close_fix",
+      "label": "Close-game fix",
+      "description": "Skips the synchronous SAVEDATAA00 / SPACECHECK00.dat probe, so closing the game no longer gives CE-108255-1.",
+      "apply": "launch",
+      "default": true,
+      "patches": [
+        {
+          "rva": "0x65742c0",
+          "orig": "488d9d54feffff",
+          "new": "31dbe9{rel32:game+0x6574710}"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x64884e0",
+              "orig": "488d9d54feffff",
+              "new": "31dbe949040000"
+            }
+          ],
+          "default": false
+        }
+      }
+    },
+    {
+      "id": "weather",
+      "feature": "world.weather.dynamic",
+      "label": "Dynamic weather",
+      "description": "HSgod's weather_fix: the broken 01.002.001 calendar forecast is skipped (CWeatherForecast::GetForecastForDate returns 0) and the cycle picks from all 181 of the game's weather cycles instead of the region's sunny list. The cycle edit is byte-identical to VI-Patch's Weather fix Classic (VI-Patch 1.4). Console-tested in Amalgam v0.10.4.",
+      "apply": "launch",
+      "patches": [
+        {
+          "rva": "0x53bb0f0",
+          "orig": "554157",
+          "new": "31c0c3"
+        },
+        {
+          "rva": "0x14e7421",
+          "orig": "488b74d608488d3cbf",
+          "new": "6bc043660f1f440000"
+        },
+        {
+          "rva": "0x14e742c",
+          "orig": "440fb74cfe10",
+          "new": "41b9b5000000"
+        },
+        {
+          "rva": "0x14e7435",
+          "orig": "41895708",
+          "new": "0f1f4000"
+        },
+        {
+          "rva": "0x14e7439",
+          "orig": "4c8b44fe08",
+          "new": "0f1f440000"
+        },
+        {
+          "rva": "0x14e7445",
+          "orig": "418b0490",
+          "new": "89d06690"
+        },
+        {
+          "rva": "0x14e744d",
+          "orig": "8d42ff",
+          "new": "8d4272"
+        },
+        {
+          "rva": "0x14e749f",
+          "orig": "418b0c90",
+          "new": "89d16690"
+        }
+      ],
+      "default": true,
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x529beb0",
+              "orig": "554157",
+              "new": "31c0c3"
+            },
+            {
+              "rva": "0x14b8b01",
+              "orig": "488b74d608488d3cbf",
+              "new": "6bc043660f1f440000"
+            },
+            {
+              "rva": "0x14b8b0c",
+              "orig": "440fb74cfe10",
+              "new": "41b9b5000000"
+            },
+            {
+              "rva": "0x14b8b15",
+              "orig": "41895708",
+              "new": "0f1f4000"
+            },
+            {
+              "rva": "0x14b8b19",
+              "orig": "4c8b44fe08",
+              "new": "0f1f440000"
+            },
+            {
+              "rva": "0x14b8b25",
+              "orig": "418b0490",
+              "new": "89d06690"
+            },
+            {
+              "rva": "0x14b8b2d",
+              "orig": "8d42ff",
+              "new": "8d4272"
+            },
+            {
+              "rva": "0x14b8b7f",
+              "orig": "418b0c90",
+              "new": "89d16690"
+            }
+          ],
+          "default": false
+        }
+      }
+    },
+    {
+      "id": "sky-fix",
+      "feature": "postfx.no_dark_edges",
+      "label": "No dark edges (sky & side, OverkillLabs3)",
+      "author": "HSgod, OverkillLabs3",
+      "description": "OverkillLabs3's Sky & Side Darkening Fix: removes POSTFX_DynamicGradient so the sky and screen sides stop darkening. 5 reversible sites.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x64b7466",
+          "orig": "c5f81005fe2b2e07",
+          "new": "c5f81005e2767c03"
+        },
+        {
+          "rva": "0x64b7481",
+          "orig": "c5fa1005ff2b2e07",
+          "new": "c5fa100557f77d03"
+        },
+        {
+          "rva": "0x64b748f",
+          "orig": "c5f8c605f42b2e074c",
+          "new": "c5f8c60548f77d034c"
+        },
+        {
+          "rva": "0x64b754b",
+          "orig": "c5fa10058d2b2e07",
+          "new": "c5fa10058df67d03"
+        },
+        {
+          "rva": "0x64b7559",
+          "orig": "c5f8c605822b2e074c",
+          "new": "c5f8c6057ef67d034c"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x63cd689",
+              "orig": "c5f810054f842e07",
+              "new": "c5f810050f406503"
+            },
+            {
+              "rva": "0x63cd6a4",
+              "orig": "c5fa100550842e07",
+              "new": "c5fa1005c42a7603"
+            },
+            {
+              "rva": "0x63cd6b2",
+              "orig": "c5f8c60545842e074c",
+              "new": "c5f8c605b52a76034c"
+            },
+            {
+              "rva": "0x63cd76e",
+              "orig": "c5fa1005de832e07",
+              "new": "c5fa1005fa297603"
+            },
+            {
+              "rva": "0x63cd77c",
+              "orig": "c5f8c605d3832e074c",
+              "new": "c5f8c605eb2976034c"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "lod-lock",
+      "feature": "graphics.lod_lock",
+      "label": "LOD lock",
+      "author": "HSgod, OverkillLabs3",
+      "description": "LOD Lock 1.0 (OverkillLabs3): stops the silent terrain/grass level-of-detail cuts the game makes to save performance. 13 reversible sites.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x623a11b",
+          "orig": "c5fa102d29095607",
+          "new": "c5fa102d254ea403"
+        },
+        {
+          "rva": "0x623a24b",
+          "orig": "c5fa100559085607",
+          "new": "c5fa1005f54ca403"
+        },
+        {
+          "rva": "0x623a25c",
+          "orig": "c5f81005ec075607",
+          "new": "c5f81005e44ca403"
+        },
+        {
+          "rva": "0x623a264",
+          "orig": "c5f8c605ef07560748",
+          "new": "c5f8c605db4ca40348"
+        },
+        {
+          "rva": "0x623a289",
+          "orig": "c5f81005d3075607",
+          "new": "c5f81005b74ca403"
+        },
+        {
+          "rva": "0x623a291",
+          "orig": "c4e3792105b907560710",
+          "new": "c4e3792105ad4ca40310"
+        },
+        {
+          "rva": "0x623a2b7",
+          "orig": "c5fa1005a9075607",
+          "new": "c5fa1005894ca403"
+        },
+        {
+          "rva": "0x623a2d6",
+          "orig": "c5fb100dc6075607",
+          "new": "c5fb100d6a4ca403"
+        },
+        {
+          "rva": "0x623a2e7",
+          "orig": "c5f810059d075607",
+          "new": "c5f81005594ca403"
+        },
+        {
+          "rva": "0x623a306",
+          "orig": "c5f9100da2075607",
+          "new": "c5f9100d3a4ca403"
+        },
+        {
+          "rva": "0x623a337",
+          "orig": "c5fc10052d075607",
+          "new": "c5fc1005094ca403"
+        },
+        {
+          "rva": "0x623a359",
+          "orig": "c5f810052f075607",
+          "new": "c5f81005e74ba403"
+        },
+        {
+          "rva": "0x623a367",
+          "orig": "c5fa100531075607",
+          "new": "c5fa1005d94ba403"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x61476f8",
+              "orig": "c5fa102dc0ed5607",
+              "new": "c5fa102d2026be03"
+            },
+            {
+              "rva": "0x6147828",
+              "orig": "c5fa1005f0ec5607",
+              "new": "c5fa1005f024be03"
+            },
+            {
+              "rva": "0x6147839",
+              "orig": "c5f8100583ec5607",
+              "new": "c5f81005df24be03"
+            },
+            {
+              "rva": "0x6147841",
+              "orig": "c5f8c60586ec560748",
+              "new": "c5f8c605d624be0348"
+            },
+            {
+              "rva": "0x6147866",
+              "orig": "c5f810056aec5607",
+              "new": "c5f81005b224be03"
+            },
+            {
+              "rva": "0x614786e",
+              "orig": "c4e379210550ec560710",
+              "new": "c4e3792105a824be0310"
+            },
+            {
+              "rva": "0x6147894",
+              "orig": "c5fa100540ec5607",
+              "new": "c5fa10058424be03"
+            },
+            {
+              "rva": "0x61478b3",
+              "orig": "c5fb100d5dec5607",
+              "new": "c5fb100d6524be03"
+            },
+            {
+              "rva": "0x61478c4",
+              "orig": "c5f8100534ec5607",
+              "new": "c5f810055424be03"
+            },
+            {
+              "rva": "0x61478e3",
+              "orig": "c5f9100d39ec5607",
+              "new": "c5f9100d3524be03"
+            },
+            {
+              "rva": "0x6147914",
+              "orig": "c5fc1005c4eb5607",
+              "new": "c5fc10050424be03"
+            },
+            {
+              "rva": "0x6147936",
+              "orig": "c5f81005c6eb5607",
+              "new": "c5f81005e223be03"
+            },
+            {
+              "rva": "0x6147944",
+              "orig": "c5fa1005c8eb5607",
+              "new": "c5fa1005d423be03"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "quality-lock",
+      "feature": "graphics.quality_lock",
+      "label": "Action-mode quality lock",
+      "author": "HSgod, OverkillLabs3",
+      "description": "Action-Mode Quality Lock: blocks OPTI_action_performance_mode so graphics quality is not downgraded in action scenes. 23 reversible sites.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x621d92e",
+          "orig": "c5fa100d5abf5707",
+          "new": "c5fa100dca10a603"
+        },
+        {
+          "rva": "0x621d43a",
+          "orig": "c5fa102556c45707",
+          "new": "c5fa1025be15a603"
+        },
+        {
+          "rva": "0x621d559",
+          "orig": "c5fa10051bc45707",
+          "new": "c5fa100547e4a503"
+        },
+        {
+          "rva": "0x0c91c74",
+          "orig": "488d35417db00c",
+          "new": "488d356186fe08"
+        },
+        {
+          "rva": "0x0c91c7b",
+          "orig": "488d3dfa93b00c",
+          "new": "488d3d5a86fe08"
+        },
+        {
+          "rva": "0x40a23ab",
+          "orig": "488d050a766f09",
+          "new": "488d052a7fbd05"
+        },
+        {
+          "rva": "0x40a23b2",
+          "orig": "488d0dc38c6f09",
+          "new": "488d0d237fbd05"
+        },
+        {
+          "rva": "0x0c9074b",
+          "orig": "488d056e92b00c",
+          "new": "488d058a9bfe08"
+        },
+        {
+          "rva": "0x0c90752",
+          "orig": "488d1527a9b00c",
+          "new": "488d15839bfe08"
+        },
+        {
+          "rva": "0x0e1e3af",
+          "orig": "488d0dcacc970c",
+          "new": "488d0d26bfe508"
+        },
+        {
+          "rva": "0x0e1e3b6",
+          "orig": "488d1503b6970c",
+          "new": "488d151fbfe508"
+        },
+        {
+          "rva": "0x1991ea8",
+          "orig": "488d0dd191e00b",
+          "new": "488d0d2d842e08"
+        },
+        {
+          "rva": "0x1991eaf",
+          "orig": "488d150a7be00b",
+          "new": "488d1526842e08"
+        },
+        {
+          "rva": "0x1fa9505",
+          "orig": "488d0db4047f0b",
+          "new": "488d0dd00dcd07"
+        },
+        {
+          "rva": "0x1fa950c",
+          "orig": "488d156d1b7f0b",
+          "new": "488d15c90dcd07"
+        },
+        {
+          "rva": "0x0c9075d",
+          "orig": "488d0520a9b00c",
+          "new": "488d05789bfe08"
+        },
+        {
+          "rva": "0x0c90768",
+          "orig": "488d155592b00c",
+          "new": "488d156d9bfe08"
+        },
+        {
+          "rva": "0x0e1e3c1",
+          "orig": "488d15fcb5970c",
+          "new": "488d1514bfe508"
+        },
+        {
+          "rva": "0x0e1e3cc",
+          "orig": "488d0db1cc970c",
+          "new": "488d0d09bfe508"
+        },
+        {
+          "rva": "0x1991eba",
+          "orig": "488d15037be00b",
+          "new": "488d151b842e08"
+        },
+        {
+          "rva": "0x1991ec5",
+          "orig": "488d0db891e00b",
+          "new": "488d0d10842e08"
+        },
+        {
+          "rva": "0x1fa9517",
+          "orig": "488d0d661b7f0b",
+          "new": "488d0dbe0dcd07"
+        },
+        {
+          "rva": "0x1fa9522",
+          "orig": "488d159b047f0b",
+          "new": "488d15b30dcd07"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x612aea7",
+              "orig": "c5fa100d51a45807",
+              "new": "c5fa100dc152a003"
+            },
+            {
+              "rva": "0x612a9a2",
+              "orig": "c5fa10255ea95807",
+              "new": "c5fa1025c657a003"
+            },
+            {
+              "rva": "0x612aac0",
+              "orig": "c5fa100524a95807",
+              "new": "c5fa1005b8e98d03"
+            },
+            {
+              "rva": "0xc2a931",
+              "orig": "488d35f4aaa80c",
+              "new": "488d35e8f30f09"
+            },
+            {
+              "rva": "0xc2a938",
+              "orig": "488d3dedc1a80c",
+              "new": "488d3de1f30f09"
+            },
+            {
+              "rva": "0x1d20bbb",
+              "orig": "488d056a48990b",
+              "new": "488d055e910008"
+            },
+            {
+              "rva": "0x1d20bc2",
+              "orig": "488d0d635f990b",
+              "new": "488d0d57910008"
+            },
+            {
+              "rva": "0xc293fb",
+              "orig": "488d052ec0a80c",
+              "new": "488d051e091009"
+            },
+            {
+              "rva": "0xc29402",
+              "orig": "488d1527d7a80c",
+              "new": "488d1517091009"
+            },
+            {
+              "rva": "0x5f3b69",
+              "orig": "488d0dc02f0c0d",
+              "new": "488d0db0617309"
+            },
+            {
+              "rva": "0x5f3b70",
+              "orig": "488d15b9180c0d",
+              "new": "488d15a9617309"
+            },
+            {
+              "rva": "0x18d8068",
+              "orig": "488d0dc1eadd0b",
+              "new": "488d0db11c4508"
+            },
+            {
+              "rva": "0x18d806f",
+              "orig": "488d15bad3dd0b",
+              "new": "488d15aa1c4508"
+            },
+            {
+              "rva": "0x206d975",
+              "orig": "488d0db47a640b",
+              "new": "488d0da4c3cb07"
+            },
+            {
+              "rva": "0x206d97c",
+              "orig": "488d15ad91640b",
+              "new": "488d159dc3cb07"
+            },
+            {
+              "rva": "0xc2940d",
+              "orig": "488d0520d7a80c",
+              "new": "488d050c091009"
+            },
+            {
+              "rva": "0xc29418",
+              "orig": "488d1515c0a80c",
+              "new": "488d1501091009"
+            },
+            {
+              "rva": "0x5f3b7b",
+              "orig": "488d15b2180c0d",
+              "new": "488d159e617309"
+            },
+            {
+              "rva": "0x5f3b86",
+              "orig": "488d0da72f0c0d",
+              "new": "488d0d93617309"
+            },
+            {
+              "rva": "0x18d807a",
+              "orig": "488d15b3d3dd0b",
+              "new": "488d159f1c4508"
+            },
+            {
+              "rva": "0x18d8085",
+              "orig": "488d0da8eadd0b",
+              "new": "488d0d941c4508"
+            },
+            {
+              "rva": "0x206d987",
+              "orig": "488d0da691640b",
+              "new": "488d0d92c3cb07"
+            },
+            {
+              "rva": "0x206d992",
+              "orig": "488d159b7a640b",
+              "new": "488d1587c3cb07"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "color-vice-city-neon",
+      "feature": "postfx.color_grade",
+      "label": "Color grade: Vice City Neon",
+      "author": "HSgod (ViceTuner Timecycle hook)",
+      "apply": "launch",
+      "default": false,
+      "description": "PostFX timecycle color grade 'Vice City Neon'. A game-driven cave (no resident engine) that the game calls every frame writes 13 override(s) into the timecycle buffers immediately before the GPU cbuffer load; its override table is read-only.",
+      "memory": [
+        {
+          "name": "cave",
+          "kind": "code",
+          "size": 157,
+          "init": "51524150415241534c8d15{rel32:shm+0x0}41837a08007477418b4a0c85c9746f83f9407605b9400000004c8d1d{rel32:game+0xd79957d}4d8d42104883ec10f30f110424410fb7003d7f0500007335410fb75002f3410f10400483fa01740783fa02740aeb0ef3410f590483eb06f3410f580483f3410f110483f3410f118483c01600004983c008ffc975b8f30f1004244883c410415b415a41585a59488b05{rel32:game+0xa3e9fa5}c3",
+          "align": 64
+        },
+        {
+          "name": "shm",
+          "kind": "rodata",
+          "size": 120,
+          "init": "0000000000000000010000000d000000a70201003d0a973fa80201006666663fa9020100f6289c3fab0202008fc2f53cad020200cdcc4c3d8e020100cdcccc3f1a030200cdcc4c3e1c030200cdcc4c3e1d030200cdcc4c3e88020100666606402105010066662640e5020000000000008f02000000000000",
+          "align": 64
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0x64b3f68",
+          "orig": "488b053960f303",
+          "new": "e8{rel32:cave+0x0}9090"
+        }
+      ]
+    },
+    {
+      "id": "color-crisp-clear",
+      "feature": "postfx.color_grade",
+      "label": "Color grade: Crisp & Clear",
+      "author": "HSgod (ViceTuner Timecycle hook)",
+      "apply": "launch",
+      "default": false,
+      "description": "PostFX timecycle color grade 'Crisp & Clear'. A game-driven cave (no resident engine) that the game calls every frame writes 11 override(s) into the timecycle buffers immediately before the GPU cbuffer load; its override table is read-only.",
+      "memory": [
+        {
+          "name": "cave",
+          "kind": "code",
+          "size": 157,
+          "init": "51524150415241534c8d15{rel32:shm+0x0}41837a08007477418b4a0c85c9746f83f9407605b9400000004c8d1d{rel32:game+0xd79957d}4d8d42104883ec10f30f110424410fb7003d7f0500007335410fb75002f3410f10400483fa01740783fa02740aeb0ef3410f590483eb06f3410f580483f3410f110483f3410f118483c01600004983c008ffc975b8f30f1004244883c410415b415a41585a59488b05{rel32:game+0xa3e9fa5}c3",
+          "align": 64
+        },
+        {
+          "name": "shm",
+          "kind": "rodata",
+          "size": 104,
+          "init": "0000000000000000010000000b0000008e020100713d8a3f1a030200cdcccc3d1c030200cdcccc3d1d030200cdcccc3d880201000000803e4c0301003333933f310501006666a63fe5020000000000008f0200000000000036030000000000003703000000000000",
+          "align": 64
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0x64b3f68",
+          "orig": "488b053960f303",
+          "new": "e8{rel32:cave+0x0}9090"
+        }
+      ]
+    },
+    {
+      "id": "color-filmic-cinema",
+      "feature": "postfx.color_grade",
+      "label": "Color grade: Filmic Cinema",
+      "author": "HSgod (ViceTuner Timecycle hook)",
+      "apply": "launch",
+      "default": false,
+      "description": "PostFX timecycle color grade 'Filmic Cinema'. A game-driven cave (no resident engine) that the game calls every frame writes 13 override(s) into the timecycle buffers immediately before the GPU cbuffer load; its override table is read-only.",
+      "memory": [
+        {
+          "name": "cave",
+          "kind": "code",
+          "size": 157,
+          "init": "51524150415241534c8d15{rel32:shm+0x0}41837a08007477418b4a0c85c9746f83f9407605b9400000004c8d1d{rel32:game+0xd79957d}4d8d42104883ec10f30f110424410fb7003d7f0500007335410fb75002f3410f10400483fa01740783fa02740aeb0ef3410f590483eb06f3410f580483f3410f110483f3410f118483c01600004983c008ffc975b8f30f1004244883c410415b415a41585a59488b05{rel32:game+0xa3e9fa5}c3",
+          "align": 64
+        },
+        {
+          "name": "shm",
+          "kind": "rodata",
+          "size": 120,
+          "init": "0000000000000000010000000d000000460300000ad7a33e470300003333b33e4c0300000000a0408e020100ae47613f1a0302009a9919be1c0302009a9919be1d0302009a9919be880201000000a03fab0202007cf230bdac0202007cf230bdad0202007cf230bd4c0301003333b33f8f02000000000000",
+          "align": 64
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0x64b3f68",
+          "orig": "488b053960f303",
+          "new": "e8{rel32:cave+0x0}9090"
+        }
+      ]
+    },
+    {
+      "id": "color-clear-night",
+      "feature": "postfx.color_grade",
+      "label": "Color grade: Clear Night",
+      "author": "HSgod (ViceTuner Timecycle hook)",
+      "apply": "launch",
+      "default": false,
+      "description": "PostFX timecycle color grade 'Clear Night'. A game-driven cave (no resident engine) that the game calls every frame writes 12 override(s) into the timecycle buffers immediately before the GPU cbuffer load; its override table is read-only.",
+      "memory": [
+        {
+          "name": "cave",
+          "kind": "code",
+          "size": 157,
+          "init": "51524150415241534c8d15{rel32:shm+0x0}41837a08007477418b4a0c85c9746f83f9407605b9400000004c8d1d{rel32:game+0xd79957d}4d8d42104883ec10f30f110424410fb7003d7f0500007335410fb75002f3410f10400483fa01740783fa02740aeb0ef3410f590483eb06f3410f580483f3410f110483f3410f118483c01600004983c008ffc975b8f30f1004244883c410415b415a41585a59488b05{rel32:game+0xa3e9fa5}c3",
+          "align": 64
+        },
+        {
+          "name": "shm",
+          "kind": "rodata",
+          "size": 112,
+          "init": "0000000000000000010000000c000000d801010000004040a7020100d7a3703fa802010048e17a3fa9020100cdcc8c3f8e0201000000a03f1a030200cdcc0c3f1c030200cdcc0c3f1d030200cdcc0c3f880201000000c03f2105010033333340e5020000000000008f02000000000000",
+          "align": 64
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0x64b3f68",
+          "orig": "488b053960f303",
+          "new": "e8{rel32:cave+0x0}9090"
+        }
+      ]
+    },
+    {
+      "id": "color-miami-sunset",
+      "feature": "postfx.color_grade",
+      "label": "Color grade: Miami Sunset",
+      "author": "HSgod (ViceTuner Timecycle hook)",
+      "apply": "launch",
+      "default": false,
+      "description": "PostFX timecycle color grade 'Miami Sunset'. A game-driven cave (no resident engine) that the game calls every frame writes 12 override(s) into the timecycle buffers immediately before the GPU cbuffer load; its override table is read-only.",
+      "memory": [
+        {
+          "name": "cave",
+          "kind": "code",
+          "size": 157,
+          "init": "51524150415241534c8d15{rel32:shm+0x0}41837a08007477418b4a0c85c9746f83f9407605b9400000004c8d1d{rel32:game+0xd79957d}4d8d42104883ec10f30f110424410fb7003d7f0500007335410fb75002f3410f10400483fa01740783fa02740aeb0ef3410f590483eb06f3410f580483f3410f110483f3410f118483c01600004983c008ffc975b8f30f1004244883c410415b415a41585a59488b05{rel32:game+0xa3e9fa5}c3",
+          "align": 64
+        },
+        {
+          "name": "shm",
+          "kind": "rodata",
+          "size": 112,
+          "init": "0000000000000000010000000c000000a702010052b89e3fa8020100b81e853fa902010014ae473fab020200cdcc4c3d8e0201003333b33f1a0302009a99193e1c0302009a99193e1d0302009a99193e880201000000e03f210501000000c03f4c0301000000a03f8f02000000000000",
+          "align": 64
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0x64b3f68",
+          "orig": "488b053960f303",
+          "new": "e8{rel32:cave+0x0}9090"
+        }
+      ]
+    },
+    {
+      "id": "color-oled-true-black",
+      "feature": "postfx.color_grade",
+      "label": "Color grade: OLED True Black",
+      "author": "HSgod (ViceTuner Timecycle hook)",
+      "apply": "launch",
+      "default": false,
+      "description": "PostFX timecycle color grade 'OLED True Black'. A game-driven cave (no resident engine) that the game calls every frame writes 13 override(s) into the timecycle buffers immediately before the GPU cbuffer load; its override table is read-only.",
+      "memory": [
+        {
+          "name": "cave",
+          "kind": "code",
+          "size": 157,
+          "init": "51524150415241534c8d15{rel32:shm+0x0}41837a08007477418b4a0c85c9746f83f9407605b9400000004c8d1d{rel32:game+0xd79957d}4d8d42104883ec10f30f110424410fb7003d7f0500007335410fb75002f3410f10400483fa01740783fa02740aeb0ef3410f590483eb06f3410f580483f3410f110483f3410f118483c01600004983c008ffc975b8f30f1004244883c410415b415a41585a59488b05{rel32:game+0xa3e9fa5}c3",
+          "align": 64
+        },
+        {
+          "name": "shm",
+          "kind": "rodata",
+          "size": 120,
+          "init": "0000000000000000010000000d0000008e020100f6289c3f1a030200cdcc4cbd1c030200cdcc4cbd1d030200cdcc4cbd880201006666863fab020200bc7493bdac020200bc7493bdad020200bc7493bd4c0301006666c63fe5020000000000008f0200000000000036030000000000003703000000000000",
+          "align": 64
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0x64b3f68",
+          "orig": "488b053960f303",
+          "new": "e8{rel32:cave+0x0}9090"
+        }
+      ]
+    },
+    {
+      "id": "color-natural-daylight",
+      "feature": "postfx.color_grade",
+      "label": "Color grade: Natural Daylight",
+      "author": "HSgod (ViceTuner Timecycle hook)",
+      "apply": "launch",
+      "default": false,
+      "description": "PostFX timecycle color grade 'Natural Daylight'. A game-driven cave (no resident engine) that the game calls every frame writes 13 override(s) into the timecycle buffers immediately before the GPU cbuffer load; its override table is read-only.",
+      "memory": [
+        {
+          "name": "cave",
+          "kind": "code",
+          "size": 157,
+          "init": "51524150415241534c8d15{rel32:shm+0x0}41837a08007477418b4a0c85c9746f83f9407605b9400000004c8d1d{rel32:game+0xd79957d}4d8d42104883ec10f30f110424410fb7003d7f0500007335410fb75002f3410f10400483fa01740783fa02740aeb0ef3410f590483eb06f3410f580483f3410f110483f3410f118483c01600004983c008ffc975b8f30f1004244883c410415b415a41585a59488b05{rel32:game+0xa3e9fa5}c3",
+          "align": 64
+        },
+        {
+          "name": "shm",
+          "kind": "rodata",
+          "size": 120,
+          "init": "0000000000000000010000000d000000a70201008fc2753fa80201000000803fa90201006666863f8e0201003333733f1a030200cdcc4cbd1c030200cdcc4cbd1d030200cdcc4cbd880201003333333f310501009a99993fe5020000000000008f0200000000000036030000000000003703000000000000",
+          "align": 64
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0x64b3f68",
+          "orig": "488b053960f303",
+          "new": "e8{rel32:cave+0x0}9090"
+        }
+      ]
+    },
+    {
+      "id": "color-gritty-liberty",
+      "feature": "postfx.color_grade",
+      "label": "Color grade: Gritty Liberty",
+      "author": "HSgod (ViceTuner Timecycle hook)",
+      "apply": "launch",
+      "default": false,
+      "description": "PostFX timecycle color grade 'Gritty Liberty'. A game-driven cave (no resident engine) that the game calls every frame writes 15 override(s) into the timecycle buffers immediately before the GPU cbuffer load; its override table is read-only.",
+      "memory": [
+        {
+          "name": "cave",
+          "kind": "code",
+          "size": 157,
+          "init": "51524150415241534c8d15{rel32:shm+0x0}41837a08007477418b4a0c85c9746f83f9407605b9400000004c8d1d{rel32:game+0xd79957d}4d8d42104883ec10f30f110424410fb7003d7f0500007335410fb75002f3410f10400483fa01740783fa02740aeb0ef3410f590483eb06f3410f580483f3410f110483f3410f118483c01600004983c008ffc975b8f30f1004244883c410415b415a41585a59488b05{rel32:game+0xa3e9fa5}c3",
+          "align": 64
+        },
+        {
+          "name": "shm",
+          "kind": "rodata",
+          "size": 136,
+          "init": "0000000000000000010000000f000000a70201006666663fa80201003333733fa9020100b81e853f46030000295c8f3e4c030000333373408e0201006666e63e1a0302009a9999be1c0302009a9999be1d0302009a9999be88020100cdcc4c3fab0202007cf2b0bcac0202007cf2b0bcad0202007cf2b0bc36030000000000003703000000000000",
+          "align": 64
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0x64b3f68",
+          "orig": "488b053960f303",
+          "new": "e8{rel32:cave+0x0}9090"
+        }
+      ]
+    },
+    {
+      "id": "color-neo-noir-b-w",
+      "feature": "postfx.color_grade",
+      "label": "Color grade: Neo-Noir B&W",
+      "author": "HSgod (ViceTuner Timecycle hook)",
+      "apply": "launch",
+      "default": false,
+      "description": "PostFX timecycle color grade 'Neo-Noir B&W'. A game-driven cave (no resident engine) that the game calls every frame writes 11 override(s) into the timecycle buffers immediately before the GPU cbuffer load; its override table is read-only.",
+      "memory": [
+        {
+          "name": "cave",
+          "kind": "code",
+          "size": 157,
+          "init": "51524150415241534c8d15{rel32:shm+0x0}41837a08007477418b4a0c85c9746f83f9407605b9400000004c8d1d{rel32:game+0xd79957d}4d8d42104883ec10f30f110424410fb7003d7f0500007335410fb75002f3410f10400483fa01740783fa02740aeb0ef3410f590483eb06f3410f580483f3410f110483f3410f118483c01600004983c008ffc975b8f30f1004244883c410415b415a41585a59488b05{rel32:game+0xa3e9fa5}c3",
+          "align": 64
+        },
+        {
+          "name": "shm",
+          "kind": "rodata",
+          "size": 104,
+          "init": "0000000000000000010000000b0000008e020100000000001a030200cdccccbd1c030200cdccccbd1d030200cdccccbd880201009a99b93fab020200faed6bbdac020200faed6bbdad020200faed6bbd4c0301000000c03f36030000000000003703000000000000",
+          "align": 64
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0x64b3f68",
+          "orig": "488b053960f303",
+          "new": "e8{rel32:cave+0x0}9090"
+        }
+      ]
+    },
+    {
+      "id": "color-cyberpunk-2084",
+      "feature": "postfx.color_grade",
+      "label": "Color grade: Cyberpunk 2084",
+      "author": "HSgod (ViceTuner Timecycle hook)",
+      "apply": "launch",
+      "default": false,
+      "description": "PostFX timecycle color grade 'Cyberpunk 2084'. A game-driven cave (no resident engine) that the game calls every frame writes 16 override(s) into the timecycle buffers immediately before the GPU cbuffer load; its override table is read-only.",
+      "memory": [
+        {
+          "name": "cave",
+          "kind": "code",
+          "size": 157,
+          "init": "51524150415241534c8d15{rel32:shm+0x0}41837a08007477418b4a0c85c9746f83f9407605b9400000004c8d1d{rel32:game+0xd79957d}4d8d42104883ec10f30f110424410fb7003d7f0500007335410fb75002f3410f10400483fa01740783fa02740aeb0ef3410f590483eb06f3410f580483f3410f110483f3410f118483c01600004983c008ffc975b8f30f1004244883c410415b415a41585a59488b05{rel32:game+0xa3e9fa5}c3",
+          "align": 64
+        },
+        {
+          "name": "shm",
+          "kind": "rodata",
+          "size": 144,
+          "init": "00000000000000000100000010000000a7020100cdcc4c3fa802010014ae873fa9020100ae47a13fad020200cdcc4c3d8e020100cdccac3f1a030200cdcc4c3d1c030200cdcc4c3d1d030200cdcc4c3d880201000000e03f2105010000004040ab0202003b704ebdac0202003b704ebdad0202003b704ebd4c0301006666a63fe5020000000000008f02000000000000",
+          "align": 64
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0x64b3f68",
+          "orig": "488b053960f303",
+          "new": "e8{rel32:cave+0x0}9090"
+        }
+      ]
+    },
+    {
+      "id": "color-80s-vhs-retro",
+      "feature": "postfx.color_grade",
+      "label": "Color grade: 80s VHS Retro",
+      "author": "HSgod (ViceTuner Timecycle hook)",
+      "apply": "launch",
+      "default": false,
+      "description": "PostFX timecycle color grade '80s VHS Retro'. A game-driven cave (no resident engine) that the game calls every frame writes 12 override(s) into the timecycle buffers immediately before the GPU cbuffer load; its override table is read-only.",
+      "memory": [
+        {
+          "name": "cave",
+          "kind": "code",
+          "size": 157,
+          "init": "51524150415241534c8d15{rel32:shm+0x0}41837a08007477418b4a0c85c9746f83f9407605b9400000004c8d1d{rel32:game+0xd79957d}4d8d42104883ec10f30f110424410fb7003d7f0500007335410fb75002f3410f10400483fa01740783fa02740aeb0ef3410f590483eb06f3410f580483f3410f110483f3410f118483c01600004983c008ffc975b8f30f1004244883c410415b415a41585a59488b05{rel32:game+0xa3e9fa5}c3",
+          "align": 64
+        },
+        {
+          "name": "shm",
+          "kind": "rodata",
+          "size": 112,
+          "init": "0000000000000000010000000c000000a7020100295c8f3fa8020100d7a3703fa9020100713d8a3f8e0201003333933f1a030200cdcccc3d1c030200cdcccc3d1d030200cdcccc3d88020100cdccec3fab020200faed6b3dac020200faed6b3dad020200faed6b3d4c0301009a99593f",
+          "align": 64
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0x64b3f68",
+          "orig": "488b053960f303",
+          "new": "e8{rel32:cave+0x0}9090"
+        }
+      ]
+    },
+    {
+      "id": "color-tropical-hdr",
+      "feature": "postfx.color_grade",
+      "label": "Color grade: Tropical HDR",
+      "author": "HSgod (ViceTuner Timecycle hook)",
+      "apply": "launch",
+      "default": false,
+      "description": "PostFX timecycle color grade 'Tropical HDR'. A game-driven cave (no resident engine) that the game calls every frame writes 14 override(s) into the timecycle buffers immediately before the GPU cbuffer load; its override table is read-only.",
+      "memory": [
+        {
+          "name": "cave",
+          "kind": "code",
+          "size": 157,
+          "init": "51524150415241534c8d15{rel32:shm+0x0}41837a08007477418b4a0c85c9746f83f9407605b9400000004c8d1d{rel32:game+0xd79957d}4d8d42104883ec10f30f110424410fb7003d7f0500007335410fb75002f3410f10400483fa01740783fa02740aeb0ef3410f590483eb06f3410f580483f3410f110483f3410f118483c01600004983c008ffc975b8f30f1004244883c410415b415a41585a59488b05{rel32:game+0xa3e9fa5}c3",
+          "align": 64
+        },
+        {
+          "name": "shm",
+          "kind": "rodata",
+          "size": 128,
+          "init": "0000000000000000010000000e000000a7020100b81e853fa8020100713d8a3fa9020100295c8f3f8e0201006666c63f1a0302000000803e1c0302000000803e1d0302000000803e880201006666663f4c030100cdcccc3f31050100cdccac3fe5020000000000008f0200000000000036030000000000003703000000000000",
+          "align": 64
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0x64b3f68",
+          "orig": "488b053960f303",
+          "new": "e8{rel32:cave+0x0}9090"
+        }
+      ]
+    },
+    {
+      "id": "color-teal-orange",
+      "feature": "postfx.color_grade",
+      "label": "Color grade: Teal & Orange",
+      "author": "HSgod (ViceTuner Timecycle hook)",
+      "apply": "launch",
+      "default": false,
+      "description": "PostFX timecycle color grade 'Teal & Orange'. A game-driven cave (no resident engine) that the game calls every frame writes 19 override(s) into the timecycle buffers immediately before the GPU cbuffer load; its override table is read-only.",
+      "memory": [
+        {
+          "name": "cave",
+          "kind": "code",
+          "size": 157,
+          "init": "51524150415241534c8d15{rel32:shm+0x0}41837a08007477418b4a0c85c9746f83f9407605b9400000004c8d1d{rel32:game+0xd79957d}4d8d42104883ec10f30f110424410fb7003d7f0500007335410fb75002f3410f10400483fa01740783fa02740aeb0ef3410f590483eb06f3410f580483f3410f110483f3410f118483c01600004983c008ffc975b8f30f1004244883c410415b415a41585a59488b05{rel32:game+0xa3e9fa5}c3",
+          "align": 64
+        },
+        {
+          "name": "shm",
+          "kind": "rodata",
+          "size": 168,
+          "init": "00000000000000000100000013000000a70201003333933fa80201008fc2753fa9020100ae47613fab0202000ad7a3bcad020200cdcc4c3d460300009a99993e4c0300009a9999408e0201000000a03f1a030200cdcc4cbd1c030200cdcc4cbd1d030200cdcc4cbd880201009a99993fab020200bc7413bdac020200bc7413bdad020200bc7413bd4c0301006666a63f8f0200000000000036030000000000003703000000000000",
+          "align": 64
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0x64b3f68",
+          "orig": "488b053960f303",
+          "new": "e8{rel32:cave+0x0}9090"
+        }
+      ]
+    },
+    {
+      "id": "color-vintage-sepia",
+      "feature": "postfx.color_grade",
+      "label": "Color grade: Vintage Sepia",
+      "author": "HSgod (ViceTuner Timecycle hook)",
+      "apply": "launch",
+      "default": false,
+      "description": "PostFX timecycle color grade 'Vintage Sepia'. A game-driven cave (no resident engine) that the game calls every frame writes 13 override(s) into the timecycle buffers immediately before the GPU cbuffer load; its override table is read-only.",
+      "memory": [
+        {
+          "name": "cave",
+          "kind": "code",
+          "size": 157,
+          "init": "51524150415241534c8d15{rel32:shm+0x0}41837a08007477418b4a0c85c9746f83f9407605b9400000004c8d1d{rel32:game+0xd79957d}4d8d42104883ec10f30f110424410fb7003d7f0500007335410fb75002f3410f10400483fa01740783fa02740aeb0ef3410f590483eb06f3410f580483f3410f110483f3410f118483c01600004983c008ffc975b8f30f1004244883c410415b415a41585a59488b05{rel32:game+0xa3e9fa5}c3",
+          "align": 64
+        },
+        {
+          "name": "shm",
+          "kind": "rodata",
+          "size": 120,
+          "init": "0000000000000000010000000d000000a70201000000a03fa802010014ae873fa9020100ec51383f8e020100cdcc4c3e1a030200cdcc4c3d1c030200cdcc4c3d1d030200cdcc4c3d880201009a99993fab0202001b2fdd3cac0202001b2fdd3cad0202001b2fdd3c36030000000000003703000000000000",
+          "align": 64
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0x64b3f68",
+          "orig": "488b053960f303",
+          "new": "e8{rel32:cave+0x0}9090"
+        }
+      ]
+    },
+    {
+      "id": "color-emerald-cinema",
+      "feature": "postfx.color_grade",
+      "label": "Color grade: Emerald Cinema",
+      "author": "HSgod (ViceTuner Timecycle hook)",
+      "apply": "launch",
+      "default": false,
+      "description": "PostFX timecycle color grade 'Emerald Cinema'. A game-driven cave (no resident engine) that the game calls every frame writes 15 override(s) into the timecycle buffers immediately before the GPU cbuffer load; its override table is read-only.",
+      "memory": [
+        {
+          "name": "cave",
+          "kind": "code",
+          "size": 157,
+          "init": "51524150415241534c8d15{rel32:shm+0x0}41837a08007477418b4a0c85c9746f83f9407605b9400000004c8d1d{rel32:game+0xd79957d}4d8d42104883ec10f30f110424410fb7003d7f0500007335410fb75002f3410f10400483fa01740783fa02740aeb0ef3410f590483eb06f3410f580483f3410f110483f3410f118483c01600004983c008ffc975b8f30f1004244883c410415b415a41585a59488b05{rel32:game+0xa3e9fa5}c3",
+          "align": 64
+        },
+        {
+          "name": "shm",
+          "kind": "rodata",
+          "size": 136,
+          "init": "0000000000000000010000000f000000a702010014ae473fa80201009a99993fa9020100f6285c3f46030000295c8f3e8e0201006666263f1a030200cdccccbd1c030200cdccccbd1d030200cdccccbd880201000000a03fab0202009c3322bdac0202009c3322bdad0202009c3322bde50200000000000036030000000000003703000000000000",
+          "align": 64
+        }
+      ],
+      "patches": [
+        {
+          "rva": "0x64b3f68",
+          "orig": "488b053960f303",
+          "new": "e8{rel32:cave+0x0}9090"
+        }
+      ]
+    }
+  ]
+}

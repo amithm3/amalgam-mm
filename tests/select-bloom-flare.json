@@ -27,7 +27,6 @@
   "display.output_res": "off",
   "render.pro_rt_half": "off",
   "render.pro_taa2u": "off",
-  "graphics.lod_scale": "off",
-  "ui.fps_counter": "off"
+  "graphics.lod_scale": "off"
  }
 }

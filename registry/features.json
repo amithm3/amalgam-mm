@@ -6,6 +6,11 @@
       "category": "Visual"
     },
     {
+      "id": "postfx.color_grade",
+      "label": "Color grade",
+      "category": "Visual"
+    },
+    {
       "id": "postfx.no_dark_edges",
       "label": "No dark edges",
       "category": "Visual"
@@ -156,9 +161,34 @@
       "category": "Graphics"
     },
     {
-      "id": "ui.fps_counter",
-      "label": "FPS counter",
-      "category": "Display"
+      "id": "camera.gyro_aim",
+      "label": "Gyro aim",
+      "category": "Camera"
+    },
+    {
+      "id": "content.gore",
+      "label": "Gore on dead bodies",
+      "category": "Characters"
+    },
+    {
+      "id": "content.dismemberment",
+      "label": "Dismemberment",
+      "category": "Characters"
+    },
+    {
+      "id": "graphics.lod_lock",
+      "label": "LOD lock",
+      "category": "Graphics"
+    },
+    {
+      "id": "graphics.quality_lock",
+      "label": "Action-mode quality lock",
+      "category": "Graphics"
+    },
+    {
+      "id": "game.no_criminal_profile",
+      "label": "No criminal profile",
+      "category": "Game"
     }
   ]
 }

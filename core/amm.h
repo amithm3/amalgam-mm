@@ -70,6 +70,7 @@ struct amm_fix {
   struct amm_mem *mems;
   struct amm_setting *settings;
   char **requires, **excludes;  /* feature IDs */
+  int unsupported;          /* the plugin supports the game build in use, but this fix has no bytes for it */
   int active;               /* chosen provider for its feature and enabled */
 };
 
@@ -93,6 +94,7 @@ struct amm_build {
   int nfp, nregions;
   struct { uint64_t rva; size_t len; uint8_t *bytes; } *fp;   /* fingerprint: stock bytes nothing patches */
   struct amm_region *regions;                                  /* free memory the allocator may use */
+  int pool;                                                    /* the host can map its extra code pool in this build */
 };
 
 struct amm_ctx {
@@ -123,7 +125,8 @@ struct amm_mem_io {
 
 /* registry/ files: builds.json and features.json */
 int amm_load_registry(struct amm_ctx *c, const char *dir, char *err);
-/* every <dir>/<plugin>/manifest.json; a bad manifest is an error naming its file */
+/* every <dir>/<plugin>/manifest.json; a bad manifest is an error naming its file. The game build must be selected
+ * first: a fix may carry different bytes per build ("builds" in the fix, SPEC.md section 3.1) */
 int amm_load_plugins(struct amm_ctx *c, const char *dir, char *err);
 int amm_select_build(struct amm_ctx *c, const char *build_id, char *err);
 /* reads the fingerprint through io and picks the matching build */
@@ -148,6 +151,7 @@ int amm_fix_state(const struct amm_fix *f, const struct amm_mem_io *io);
 /* fixes providing a feature for the current build, in plugin order */
 int amm_providers(const struct amm_ctx *c, const char *feature, struct amm_fix **out, int max);
 int amm_supports(const struct amm_plugin *p, const struct amm_build *b);
+int amm_fix_supported(const struct amm_fix *f, const struct amm_build *b);
 /* plain hex (spaces allowed) into out; returns the byte count or -1 */
 int amm_hex(const char *h, uint8_t *out, size_t max);
 

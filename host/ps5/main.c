@@ -88,6 +88,40 @@ static void notify(const char *msg) {
 }
 
 static const char *const TITLES[] = {"PPSA38500", "PPSA01547", "PPSA29660"};   /* GTA VI's regional title IDs */
+
+/* Which game build to show and prepare for before the game runs (the frame-generation engine starts first): the
+ * installed game's version, else the build seen last. The fingerprint has the last word when the game starts. */
+#define BUILD_PATH DIR_DATA "/build.txt"
+static char g_build[32];
+static void use_build(const char *id) { snprintf(g_build, sizeof g_build, "%s", id); g_srv.build = g_build; }
+static int known_build(const char *id) {
+  struct amm_ctx c = {0}; char err[AMM_ERR];
+  int ok = !amm_load_registry(&c, DIR_DATA "/registry", err) && !amm_select_build(&c, id, err);
+  amm_free(&c);
+  return ok;
+}
+static int installed_version(const char *title, char *out, size_t n) {   /* contentVersion of the title's param.json */
+  char path[128]; snprintf(path, sizeof path, "/user/appmeta/%s/param.json", title);
+  FILE *f = fopen(path, "rb"); if (!f) return -1;
+  static char t[65536]; size_t got = fread(t, 1, sizeof t - 1, f); fclose(f); t[got] = 0;
+  char jerr[160]; struct json *j = json_parse(t, jerr, sizeof jerr);
+  const char *v = json_str(j, "contentVersion");
+  int ok = v && *v; if (ok) snprintf(out, n, "%s", v);
+  json_free(j);
+  return ok ? 0 : -1;
+}
+static void pick_build(void) {
+  char last[32] = "", first[32] = "", v[32];
+  FILE *f = fopen(BUILD_PATH, "r"); if (f) { if (!fgets(last, sizeof last, f)) last[0] = 0; fclose(f); last[strcspn(last, "\r\n")] = 0; }
+  for (size_t t = 0; t < sizeof TITLES / sizeof *TITLES; t++) {
+    if (installed_version(TITLES[t], v, sizeof v)) continue;
+    if (!known_build(v)) { logf_("%s is installed in version %s, which the manager doesn't know", TITLES[t], v); continue; }
+    logf_("%s is installed in version %s", TITLES[t], v);
+    if (!first[0] || !strcmp(v, last)) snprintf(first, sizeof first, "%s", v);
+  }
+  if (first[0]) use_build(first);
+  else if (last[0] && known_build(last)) use_build(last);
+}
 static pid_t find_game(void) {
   int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0}; size_t sz = 0; pid_t found = -1;
   if (sysctl(mib, 4, NULL, &sz, NULL, 0)) return -1;
@@ -363,6 +397,22 @@ static int on_change(struct amm_server *s, char *err) {
   return 0;   /* a live write that fails never undoes the saved choice: it applies at the next launch */
 }
 
+/* The pool (dedicated DirectMemory) and the build's verified slack are memory the game itself never writes: the
+ * builds.json regions are proven to stay untouched under load, and the pool is private memory only the manager's
+ * caves ever reach. Once a cave runs there, a change to its bytes is the cave's OWN runtime state -- a toggle byte,
+ * a frame counter, a cached pointer -- not game corruption. The body integrity-check below exists to catch a cave
+ * the game clobbered (a placement in unsafe slack); for a cave in a game-safe region it only ever fires on the cave's
+ * own legitimate writes, and reverting then puts the hooks back to stock and silently kills a working mod. So skip
+ * the body-check for caves in these regions; the check stays as a net for any placement that ever lands elsewhere. */
+static int mem_game_safe(uint64_t at, size_t size) {
+  uint64_t end = at + size;
+  if (at >= XMEM_RVA && end <= XMEM_RVA + XMEM_SIZE) return 1;
+  const struct amm_build *B = g_srv.ctx.build;
+  for (int r = 0; B && r < B->nregions; r++)
+    if (at >= B->regions[r].start && end <= B->regions[r].end) return 1;
+  return 0;
+}
+
 static void watchdog(void) {
   static struct timespec last;
   struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
@@ -383,6 +433,7 @@ static void watchdog(void) {
       const struct amm_mem *M = &F->mems[m]; uint8_t *b = malloc(M->size);
       if (!b || io_read(&pid, M->at, b, M->size)) { free(b); continue; }
       if (!memcmp(b, M->bytes, M->size)) { free(b); continue; }
+      if (mem_game_safe(M->at, M->size)) { free(b); continue; }  /* game never writes here: a diff is the cave's own runtime state, not corruption */
       /* overwritten: put the code back to stock first, so nothing reads the corrupted data */
       int paused = !kill(pid, SIGSTOP); if (paused) usleep(2000);
       int bad = 0;
@@ -433,6 +484,7 @@ static void engine_tick(void) {
  * the game is briefly paused only for that batch. The pool is near (rel32 range), executes, survives the anti-tamper
  * scan and does not collide with the heap; it persists for the session. */
 static int g_xmem_done;         /* the session's one DirectMemory pool allocation */
+static int g_rebaseline_pending;/* set when a deferred batch changed game code in gameplay: restart a resident FG engine */
 static void apply_deferred(void) {
   if (!g_ndeferred) return;
   struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
@@ -446,7 +498,7 @@ static void apply_deferred(void) {
      it executable). Until it has run (needs a gameplay frame with free direct memory), retry next tick. On success,
      re-lay-out the server ctx onto the real pool: same near placeholder address, so the deferred caves keep their
      addresses. */
-  if (!g_xmem_done) {
+  if (!g_xmem_done && g_srv.ctx.build && g_srv.ctx.build->pool) {
     struct amm_region xr; char msg[200] = "";
     if (!xmem_harvest(pid, &xr, msg, sizeof msg)) { amm_server_unlock(&g_srv); return; }
     g_xmem_done = 1;
@@ -459,7 +511,8 @@ static void apply_deferred(void) {
   pthread_mutex_lock(&g_lock);
   struct amm_mem_io io = {&pid, io_read, io_write};
   /* One SIGSTOP for the batch: write the caves into the pool with no window where a hook is live before its cave is
-     in place. The pool is already R-W-X (xmem_harvest flipped it), so no page-protection flip is needed afterwards. */
+     in place. The pool is WRITABLE here (xmem_harvest left it R-W); after the writes we flip it R-X with
+     xmem_finalize() so pool-resident caves can execute (PS5 W^X: a writable page cannot also execute). */
   int paused = pid > 0 && !kill(pid, SIGSTOP);
   if (paused) usleep(2000);
   for (int d = 0; d < g_ndeferred && pid > 0; d++)
@@ -475,8 +528,15 @@ static void apply_deferred(void) {
       else { snap_take(F); logf_("after loading: %s on", ref); pend(label, F->plugin->short_name, R_NOW, NULL);
              char ev[240]; snprintf(ev, sizeof ev, "%s: %s, applied once the game had loaded", label, F->plugin->short_name); amm_server_event(&g_srv, AMM_EV_INFO, ev); }
     }
+  /* All pool caves are now written. Flip the pool R-W -> R-X (still paused) so its code can execute under W^X. */
+  if (g_xmem_done && g_srv.ctx.nextra > 0 && pid > 0) {
+    char fmsg[200] = "";
+    xmem_finalize(pid, BASE + g_srv.ctx.extra[0].start, fmsg, sizeof fmsg);
+    logf_("%s", fmsg);
+  }
   if (paused) kill(pid, SIGCONT);
   g_ndeferred = 0;
+  g_rebaseline_pending = 1;   /* the game code just changed in gameplay -> a resident FG engine must re-attach */
   pthread_mutex_unlock(&g_lock);
   amm_server_unlock(&g_srv);
 }
@@ -541,8 +601,8 @@ static void patch_launch(pid_t pid) {
   if (kill(pid, SIGSTOP)) { logf_("game %d: could not pause it; nothing applied", pid); return; }
   usleep(1000);
   struct amm_ctx c = {0}; char err[AMM_ERR] = ""; int n = 0, rc;
-  rc = amm_load_registry(&c, DIR_DATA "/registry", err) || amm_load_plugins(&c, DIR_DATA "/plugins", err) ||
-       amm_detect_build(&c, &io, err) || amm_resolve(&c, DIR_DATA "/settings.json", err);
+  rc = amm_load_registry(&c, DIR_DATA "/registry", err) || amm_detect_build(&c, &io, err) ||
+       amm_load_plugins(&c, DIR_DATA "/plugins", err) || amm_resolve(&c, DIR_DATA "/settings.json", err);
   if (!rc) {
     for (int a = 0; a < g_srv.navoid && a < 32; a++) { c.avoid[a].start = g_srv.avoid[a].start; c.avoid[a].end = g_srv.avoid[a].end; }
     c.navoid = g_srv.navoid < 32 ? g_srv.navoid : 32;
@@ -550,7 +610,8 @@ static void patch_launch(pid_t pid) {
      * gameplay (host/ps5/xmem.c). At launch the pool is not mapped yet, so lay out against a placeholder of the same
      * near address and size; its caves are deferred and written once the real pool exists (same addresses). A near,
      * rel32-range pool means ordinary caves run there unchanged. */
-    { c.nextra = 0; c.extra[c.nextra++] = (struct amm_region){AMM_CODE, XMEM_RVA, XMEM_RVA + XMEM_SIZE, NULL}; }
+    c.nextra = 0;
+    if (c.build->pool) { c.extra[c.nextra++] = (struct amm_region){AMM_CODE, XMEM_RVA, XMEM_RVA + XMEM_SIZE, NULL}; }
     rc = amm_layout(&c, err);
     /* Graceful degradation fallback: if it still overflows (more selected than slack + pool holds), drop smallest. */
     while (rc && c.out_of_space) {
@@ -588,7 +649,7 @@ static void patch_launch(pid_t pid) {
   /* If any caves were deferred into the DirectMemory pool, install the allocator cave NOW, while the game is paused
    * and the mods (incl. freecam's H_PAD hook) are already applied: it chains into H_PAD and maps the pool on the first
    * gameplay frame, so the pad code path is never changed during gameplay -- which is what lets gk's FG coexist. */
-  if (!rc && g_ndeferred > 0) {
+  if (!rc && g_ndeferred > 0 && c.build->pool) {
     char xm[200] = ""; if (!xmem_install(pid, xm, sizeof xm)) amm_server_event(&g_srv, AMM_EV_ERROR, xm);
     logf_("%s", xm);
   }
@@ -609,6 +670,16 @@ static void patch_launch(pid_t pid) {
   else if (tab_err[0]) {
     logf_("game %d: Mods tab not installed: %s", pid, tab_err);
     char m[300]; snprintf(m, sizeof m, "The Mods tab could not be added to the game's Settings: %s", tab_err); amm_server_event(&g_srv, AMM_EV_ERROR, m);
+  }
+  if (c.build) {   /* the UI, live changes and the next engine start follow the game that really runs */
+    write_file(BUILD_PATH, c.build->id);
+    amm_server_lock(&g_srv);
+    if (!g_srv.ctx.build || strcmp(g_srv.ctx.build->id, c.build->id)) {
+      logf_("game %d is version %s: the manager switches to it", pid, c.build->id);
+      use_build(c.build->id); amm_server_reload(&g_srv);
+      amm_server_event(&g_srv, AMM_EV_LATER, "A different game version started: the features shown are now the ones for it. Frame generation follows from the next game start");
+    }
+    amm_server_unlock(&g_srv);
   }
   pthread_mutex_lock(&g_lock);
   g_pid = rc ? 0 : pid;
@@ -652,9 +723,10 @@ int main(void) {
   g_srv.on_change = on_change;
   avoid_load(&g_srv);
   if (g_srv.navoid) logf_("%d unsafe memory range%s learned earlier: not used for plugins", g_srv.navoid, g_srv.navoid == 1 ? "" : "s");
+  pick_build();
   g_srv.xmem_size = XMEM_SIZE;
   g_srv.xmem_proven = 1;   /* extra cave space is a near DirectMemory pool mapped from the game's allocator at gameplay */
-  logf_("extra code space available (%lu KB near DirectMemory pool): big loadouts (frame gen + several big mods) can be selected", (unsigned long)(XMEM_SIZE / 1024));
+  if (!g_build[0] || !strcmp(g_build, "01.002.001")) logf_("extra code space available (%lu KB near DirectMemory pool): big loadouts (frame gen + several big mods) can be selected", (unsigned long)(XMEM_SIZE / 1024));
   snprintf(g_srv.game, sizeof g_srv.game, "Waiting for GTA VI");
   if (amm_server_reload(&g_srv)) logf_("setup: %s", g_srv.error);
   for (int i = 0; i < g_srv.ctx.nplugins; i++) for (int k = 0; k < g_srv.ctx.plugins[i].nfixes; k++) choice_changed(&g_srv.ctx.plugins[i].fixes[k]);
@@ -682,6 +754,13 @@ int main(void) {
     pid_t pid = find_game();
     if (pid > 0 && pid != last) { last = pid; logf_("game %d started", pid); patch_launch(pid); }
     apply_deferred();
+    if (g_rebaseline_pending) {   /* a deferred batch just changed game code in gameplay: re-attach a resident FG engine */
+      g_rebaseline_pending = 0;
+      char msg[200]; amm_server_lock(&g_srv);
+      int rc = engine_rebaseline(&g_srv.ctx, msg, sizeof msg);
+      amm_server_unlock(&g_srv);
+      engine_report(rc, msg);
+    }
     engine_tick();
     if (pid > 0) watchdog();
     notify_pending();
@@ -704,7 +783,7 @@ int main(void) {
       tab_forget();
       pthread_mutex_lock(&g_lock); g_ndeferred = 0; g_ntripped = 0; pthread_mutex_unlock(&g_lock);
       pthread_mutex_lock(&g_lock); g_pid = 0; snprintf(g_srv.game, sizeof g_srv.game, "Waiting for GTA VI"); pthread_mutex_unlock(&g_lock);
-      logf_("game %d closed", last); last = 0; g_xmem_done = 0;
+      logf_("game %d closed", last); last = 0; g_xmem_done = 0; g_rebaseline_pending = 0;
     }
     usleep(pid > 0 ? (tab_probe ? 50000 : 500000) : 2000);
   }

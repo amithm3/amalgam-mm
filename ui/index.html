@@ -259,7 +259,9 @@ function featureCard(f) {
         `<button class="${p.ref === f.active ? "on pick" : ""}" data-feature="${esc(f.id)}" data-pick="${esc(p.ref)}" title="${esc(p.label)} by ${esc(p.by)}">${esc(names[i])}</button>`).join("")}</div>`;
     else {   /* many or long choices: a dropdown, "Plugin · version" */
       const opt = p => { const plug = S.plugins.find(x => x.id === p.plugin), base = plug ? plug.short || plug.name : p.plugin;
-                         return p.label.startsWith(f.label) || p.label === base ? base : `${base} · ${p.label}`; };
+                         if (f.providers.filter(x => x.plugin === p.plugin).length < 2) return base;   /* one version from this plugin: just its name */
+                         const extra = p.label.startsWith(f.label) ? p.label.slice(f.label.length).trim() : (p.label === base ? "" : p.label);
+                         return extra ? `${base} · ${extra}` : base; };
       picker = `<select class="pick ${active ? "on" : ""}" data-select="${esc(f.id)}" aria-label="${esc(f.label)}"><option value="off">Off</option>${f.providers.map(p =>
         `<option value="${esc(p.ref)}" ${p.ref === f.active ? "selected" : ""}>${esc(opt(p))}</option>`).join("")}</select>`;
     }

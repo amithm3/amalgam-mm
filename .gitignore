@@ -6,3 +6,6 @@ settings.json
 host/ps5/bundle.h
 host/ps5/tab_code.h
 engines/
+
+.idea
+.claude

@@ -11,6 +11,11 @@
  * the pool by itself on the first gameplay frame that has free direct memory -- no game-code change during gameplay. */
 int xmem_install(pid_t pid, char *msg, size_t msglen);
 
-/* In gameplay: if the installed cave has mapped the pool, flip it executable and return it as a near AMM_CODE region
- * (RVA). Returns 1 when ready, 0 while still waiting; the caller retries each tick. The pool persists for the session. */
+/* In gameplay: if the installed cave has mapped the pool, confirm it maps WRITABLE and return it as a near AMM_CODE
+ * region (RVA). Returns 1 when ready, 0 while still waiting; the caller retries each tick. The pool is left writable so
+ * caves can be written into it; it is not executable until xmem_finalize(). The pool persists for the session. */
 int xmem_harvest(pid_t pid, struct amm_region *out, char *msg, size_t msglen);
+
+/* After every cave has been written into the pool, flip it R-W -> R-X so pool-resident cave code can execute (PS5
+ * enforces W^X: a writable page cannot execute). va is the pool's absolute VA. Returns 1 if now executable, else 0. */
+int xmem_finalize(pid_t pid, uint64_t va, char *msg, size_t msglen);

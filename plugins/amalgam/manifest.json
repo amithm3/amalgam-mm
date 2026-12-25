@@ -5,10 +5,11 @@
   "short": "Amalgam",
   "author": "amithm3",
   "license": "GPL-3.0",
-  "version": "0.10.6",
-  "credits": "Amalgam (https://github.com/amithm3/amalgam)",
+  "version": "0.10.6-r2",
+  "credits": "Amalgam (https://github.com/amithm3/amalgam). Frame generation, LSFG profile, dynamic render scale, HDMI 120 Hz, HDR, focus pause and exit guard, and the close/weather/motion-blur/graphics fixes come from gangouskhan's gk-lzp-lsfg (https://github.com/gangouskhan/gk-lzp-lsfg), a fork of LPZ Framegen by Lilpez; the close/weather/motion-blur/graphics fixes originate in the GTA VI FPS Unlocker (leomars32012-cyber) as that source credits. LSFG shaders come from each owner's own Lossless Scaling (THS); not distributed.",
   "builds": [
-    "01.002.001"
+    "01.002.001",
+    "01.003.001"
   ],
   "fixes": [
     {
@@ -28,7 +29,23 @@
           "orig": "40",
           "new": "00"
         }
-      ]
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x9730ce",
+              "orig": "84",
+              "new": "80"
+            },
+            {
+              "rva": "0x9730f5",
+              "orig": "84",
+              "new": "80"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "no-dark-edges",
@@ -62,7 +79,892 @@
           "orig": "c5f8c605822b2e074c",
           "new": "c5f8c605{rel32:game+0x9c96be0,+1}4c"
         }
-      ]
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x63cd689",
+              "orig": "c5f810054f842e07",
+              "new": "c5f810050f406503"
+            },
+            {
+              "rva": "0x63cd6a4",
+              "orig": "c5fa100550842e07",
+              "new": "c5fa1005c42a7603"
+            },
+            {
+              "rva": "0x63cd6b2",
+              "orig": "c5f8c60545842e074c",
+              "new": "c5f8c605b52a76034c"
+            },
+            {
+              "rva": "0x63cd76e",
+              "orig": "c5fa1005de832e07",
+              "new": "c5fa1005fa297603"
+            },
+            {
+              "rva": "0x63cd77c",
+              "orig": "c5f8c605d3832e074c",
+              "new": "c5f8c605eb2976034c"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "no-dof",
+      "feature": "postfx.no_dof",
+      "label": "No depth of field (Amalgam)",
+      "author": "ZiZc3",
+      "description": "Turns off the depth of field blur, so the background stays sharp. VI-Patch's bytes, as Amalgam ships them.",
+      "apply": "live",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x40252bb",
+          "orig": "02",
+          "new": "00"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3f1b9db",
+              "orig": "02",
+              "new": "00"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "no-lens-flare",
+      "feature": "postfx.no_lens_flare",
+      "label": "No lens flare (Amalgam)",
+      "author": "ZiZc3",
+      "description": "Removes lens flares from the sun and lights. VI-Patch's bytes, as Amalgam ships them.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0xa727e9",
+          "orig": "c4c17a1086f4010000c5f057c9c5f82ec10f87ec070000",
+          "new": "c5fa100577a34509e9f607000090909090909090909090"
+        },
+        {
+          "rva": "0xa72ff4",
+          "orig": "2c5e924b",
+          "new": "94ade917"
+        },
+        {
+          "rva": "0xa7300e",
+          "orig": "2c5e924b",
+          "new": "94ade917"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x97323f",
+              "orig": "c4c17a1086f4010000c5f057c9c5f82ec10f87250b0000",
+              "new": "c5fa100521594b09e92f0b000090909090909090909090"
+            },
+            {
+              "rva": "0x973d83",
+              "orig": "2c5e924b",
+              "new": "94ade917"
+            },
+            {
+              "rva": "0x973d9d",
+              "orig": "2c5e924b",
+              "new": "94ade917"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "skip-intro",
+      "feature": "boot.skip_intro",
+      "label": "Skip intro logos (Amalgam)",
+      "author": "ZiZc3",
+      "description": "Skips the Rockstar logo movie at startup. VI-Patch's bytes, as Amalgam ships them.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x4477f43",
+          "orig": "cccccccccccccccccc",
+          "new": "c7470801000000eb0f"
+        },
+        {
+          "rva": "0x4477f50",
+          "orig": "e94be8ffffcccccccccccccccccccccc",
+          "new": "817f04a45f0e057502ebe8e940e8ffff"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x432c793",
+              "orig": "cccccccccccccccccc",
+              "new": "c7470801000000eb0f"
+            },
+            {
+              "rva": "0x432c7a0",
+              "orig": "e94be8ffffcccccccccccccccccccccc",
+              "new": "817f04a45f0e057502ebe8e940e8ffff"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "framegen",
+      "feature": "framegen",
+      "label": "LSFG (gk, Amalgam engine)",
+      "apply": "launch",
+      "default": false,
+      "description": "gk's LSFG frame generation, run by Amalgam's tested engine: 40 -> 80 on a 120 Hz display (30 -> 60 on 60 Hz), with dynamic render scale. Needs your private /data/lpz/lossless.pack. Starts with the next game launch.",
+      "service": {
+        "elf": "amalgam-engine.elf",
+        "source": "https://github.com/amithm3/amalgam/releases/tag/v0.10.6",
+        "note": "Amalgam v0.10.6's frame-generation engine (gk-lzp-lsfg based), driven through /data/lpz/gk.txt with only frame generation on"
+      },
+      "claims": [
+        {
+          "rva": "0x8f6a600",
+          "len": 6656,
+          "what": "frame-gen code (the injection fills to the end of the text page)"
+        },
+        {
+          "rva": "0x8f6bc00",
+          "len": 460,
+          "what": "third-buffer routine"
+        },
+        {
+          "rva": "0xe7c7000",
+          "len": 3840,
+          "what": "frame-gen state"
+        },
+        {
+          "rva": "0x8f69500",
+          "len": 111,
+          "what": "sceVideoOutOpen 120 Hz wrapper"
+        },
+        {
+          "rva": "0xa3eda00",
+          "len": 64,
+          "what": "120 Hz wrapper symbols"
+        },
+        {
+          "rva": "0xa3eaa00",
+          "len": 8,
+          "what": "sceVideoOutOpen import slot"
+        },
+        {
+          "rva": "0xa3eaa80",
+          "len": 8,
+          "what": "sceVideoOutUnregisterBuffers import slot (close drain)"
+        },
+        {
+          "rva": "0xdc86600",
+          "len": 4,
+          "what": "HDMI 120 Hz result"
+        },
+        {
+          "rva": "0xe7bbb08",
+          "len": 1,
+          "what": "frame lock"
+        },
+        {
+          "rva": "0xabab49c",
+          "len": 8,
+          "what": "fwTimer frame-time floor"
+        },
+        {
+          "rva": "0xe3be220",
+          "len": 4,
+          "what": "target frame time"
+        },
+        {
+          "rva": "0x3f73e51",
+          "orig": "8b831c0e0000",
+          "what": "FPS cap writer"
+        },
+        {
+          "rva": "0x40d2be1",
+          "orig": "418b8604020000",
+          "what": "FPS cap writer (2)"
+        },
+        {
+          "rva": "0x3f73ecd",
+          "orig": "8b8014060000",
+          "what": "timer floor setup"
+        },
+        {
+          "rva": "0x41ec831",
+          "orig": "c5fa110567ec9b06",
+          "what": "frame-time store"
+        },
+        {
+          "rva": "0x44a326e",
+          "orig": "3c",
+          "what": "flip-rate divider (120 Hz)"
+        },
+        {
+          "rva": "0x44a3288",
+          "orig": "3d",
+          "what": "flip-rate divider (120 Hz)"
+        },
+        {
+          "rva": "0x851c81e",
+          "orig": "3c",
+          "what": "flip-rate divider (120 Hz)"
+        },
+        {
+          "rva": "0x851c838",
+          "orig": "3d",
+          "what": "flip-rate divider (120 Hz)"
+        },
+        {
+          "rva": "0x852228c",
+          "orig": "3c",
+          "what": "flip-rate divider (120 Hz)"
+        },
+        {
+          "rva": "0x85222a7",
+          "orig": "3d",
+          "what": "flip-rate divider (120 Hz)"
+        },
+        {
+          "rva": "0x851e0d5",
+          "orig": "e80698a400",
+          "what": "display-buffer registration call (third-buffer hook)"
+        },
+        {
+          "rva": "0xe7c6f80",
+          "len": 128,
+          "what": "third-buffer record"
+        },
+        {
+          "rva": "0x852213b",
+          "orig": "e8d070a400",
+          "what": "flip call (frame-gen hook)"
+        },
+        {
+          "rva": "0x62eadc0",
+          "orig": "c4e2791805230c9903c5f8138790000000c3",
+          "what": "TAA2U::Update (render scale)"
+        },
+        {
+          "rva": "0xc7a3e1",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0xc7a627",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x148f3b7",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x64a230e",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x67a2cf2",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x8480de4",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x84811d7",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x85443a4",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x8b032ec",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x8b03968",
+          "orig": "0000c08501000000",
+          "what": "main memory pool size (shrunk for frame-gen buffers)"
+        },
+        {
+          "rva": "0x8f6a000",
+          "len": 624,
+          "what": "frame-gen staging below the blob (overwritten when FG runs)"
+        },
+        {
+          "rva": "0x8f6a370",
+          "len": 656,
+          "what": "frame-gen staging below the blob (overwritten when FG runs)"
+        }
+      ],
+      "settings": [
+        {
+          "id": "target",
+          "label": "Target",
+          "type": "choice",
+          "values": [
+            30,
+            40
+          ],
+          "names": [
+            "30 -> 60",
+            "40 -> 80"
+          ],
+          "default": 40,
+          "apply": "live",
+          "deliver": {
+            "service": "fps_target"
+          }
+        },
+        {
+          "id": "drs_min",
+          "label": "Lowest render scale",
+          "type": "choice",
+          "values": [
+            40,
+            45,
+            50,
+            55,
+            60,
+            65
+          ],
+          "names": [
+            "40 %",
+            "45 %",
+            "50 %",
+            "55 %",
+            "60 %",
+            "65 %"
+          ],
+          "default": 55,
+          "apply": "live",
+          "deliver": {
+            "service": "drs_min"
+          }
+        },
+        {
+          "id": "drs_max",
+          "label": "Highest render scale",
+          "type": "choice",
+          "values": [
+            50,
+            55,
+            60,
+            65
+          ],
+          "names": [
+            "50 %",
+            "55 %",
+            "60 %",
+            "65 %"
+          ],
+          "default": 65,
+          "apply": "live",
+          "deliver": {
+            "service": "drs_max"
+          }
+        },
+        {
+          "id": "sharp",
+          "label": "Sharpness",
+          "type": "range",
+          "min": 0,
+          "max": 6,
+          "default": 4,
+          "apply": "live",
+          "deliver": {
+            "service": "sharp"
+          }
+        }
+      ],
+      "excludes": [
+        "display.output_res",
+        "render.scale",
+        "timing.fps_cap"
+      ],
+      "builds": {
+        "01.003.001": {
+          "service": {
+            "elf": "amalgam-engine-01.003.001.elf",
+            "source": "https://github.com/amithm3/amalgam-mm/tree/main/patches",
+            "note": "Amalgam v0.10.6's engine moved to GTA VI 01.003.001 (patches/amalgam-01.003.001.patch), driven the same way"
+          },
+          "claims": [
+            {
+              "rva": "0x8eca600",
+              "len": 6656,
+              "what": "frame-gen code (the injection fills to the end of the text page)"
+            },
+            {
+              "rva": "0x8ecbc00",
+              "len": 460,
+              "what": "third-buffer routine"
+            },
+            {
+              "rva": "0xe6e3000",
+              "len": 3840,
+              "what": "frame-gen state"
+            },
+            {
+              "rva": "0x8ec9500",
+              "len": 111,
+              "what": "sceVideoOutOpen 120 Hz wrapper"
+            },
+            {
+              "rva": "0xa349ba0",
+              "len": 32,
+              "what": "120 Hz wrapper symbols"
+            },
+            {
+              "rva": "0xa346af8",
+              "len": 8,
+              "what": "sceVideoOutOpen import slot"
+            },
+            {
+              "rva": "0xa346b78",
+              "len": 8,
+              "what": "sceVideoOutUnregisterBuffers import slot (close drain)"
+            },
+            {
+              "rva": "0xdba2c80",
+              "len": 4,
+              "what": "HDMI 120 Hz result"
+            },
+            {
+              "rva": "0xe6d8228",
+              "len": 1,
+              "what": "frame lock"
+            },
+            {
+              "rva": "0xab01fdc",
+              "len": 8,
+              "what": "fwTimer frame-time floor"
+            },
+            {
+              "rva": "0xe2da8a0",
+              "len": 4,
+              "what": "target frame time"
+            },
+            {
+              "rva": "0x3d1dd04",
+              "orig": "8b831c0e0000",
+              "what": "FPS cap writer"
+            },
+            {
+              "rva": "0x3fc24f1",
+              "orig": "418b8604020000",
+              "what": "FPS cap writer (2)"
+            },
+            {
+              "rva": "0x3d1dd80",
+              "orig": "8b8014060000",
+              "what": "timer floor setup"
+            },
+            {
+              "rva": "0x409e2a1",
+              "orig": "c5fa1105373da606",
+              "what": "frame-time store"
+            },
+            {
+              "rva": "0x43581ae",
+              "orig": "3c",
+              "what": "flip-rate divider (120 Hz)"
+            },
+            {
+              "rva": "0x43581c8",
+              "orig": "3d",
+              "what": "flip-rate divider (120 Hz)"
+            },
+            {
+              "rva": "0x84915ce",
+              "orig": "3c",
+              "what": "flip-rate divider (120 Hz)"
+            },
+            {
+              "rva": "0x84915e8",
+              "orig": "3d",
+              "what": "flip-rate divider (120 Hz)"
+            },
+            {
+              "rva": "0x849703c",
+              "orig": "3c",
+              "what": "flip-rate divider (120 Hz)"
+            },
+            {
+              "rva": "0x8497057",
+              "orig": "3d",
+              "what": "flip-rate divider (120 Hz)"
+            },
+            {
+              "rva": "0x8492e85",
+              "orig": "e8464aa300",
+              "what": "display-buffer registration call (third-buffer hook)"
+            },
+            {
+              "rva": "0xe6e2f80",
+              "len": 128,
+              "what": "third-buffer record"
+            },
+            {
+              "rva": "0x8496eeb",
+              "orig": "e81023a300",
+              "what": "flip call (frame-gen hook)"
+            },
+            {
+              "rva": "0x61f98e0",
+              "orig": "c4e27918051b099e03c5f8138790000000c3",
+              "what": "TAA2U::Update (render scale)"
+            },
+            {
+              "rva": "0x806e3b",
+              "orig": "0000c08501000000",
+              "what": "main memory pool size (shrunk for frame-gen buffers)"
+            },
+            {
+              "rva": "0xc41dd8",
+              "orig": "0000c08501000000",
+              "what": "main memory pool size (shrunk for frame-gen buffers)"
+            },
+            {
+              "rva": "0xc42009",
+              "orig": "0000c08501000000",
+              "what": "main memory pool size (shrunk for frame-gen buffers)"
+            },
+            {
+              "rva": "0x63b8558",
+              "orig": "0000c08501000000",
+              "what": "main memory pool size (shrunk for frame-gen buffers)"
+            },
+            {
+              "rva": "0x66c1db2",
+              "orig": "0000c08501000000",
+              "what": "main memory pool size (shrunk for frame-gen buffers)"
+            },
+            {
+              "rva": "0x83f7794",
+              "orig": "0000c08501000000",
+              "what": "main memory pool size (shrunk for frame-gen buffers)"
+            },
+            {
+              "rva": "0x83f7b84",
+              "orig": "0000c08501000000",
+              "what": "main memory pool size (shrunk for frame-gen buffers)"
+            },
+            {
+              "rva": "0x84b84b4",
+              "orig": "0000c08501000000",
+              "what": "main memory pool size (shrunk for frame-gen buffers)"
+            },
+            {
+              "rva": "0x8a6d8cc",
+              "orig": "0000c08501000000",
+              "what": "main memory pool size (shrunk for frame-gen buffers)"
+            },
+            {
+              "rva": "0x8a6df48",
+              "orig": "0000c08501000000",
+              "what": "main memory pool size (shrunk for frame-gen buffers)"
+            },
+            {
+              "rva": "0x8eca000",
+              "len": 624,
+              "what": "frame-gen staging below the blob (overwritten when FG runs)"
+            },
+            {
+              "rva": "0x8eca370",
+              "len": 656,
+              "what": "frame-gen staging below the blob (overwritten when FG runs)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "close-fix",
+      "feature": "system.close_fix",
+      "label": "Close-game fix",
+      "description": "Skips the synchronous SAVEDATAA00 / SPACECHECK00.dat probe (CE-108255-1).",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x65742c0",
+          "orig": "488d9d54feffff",
+          "new": "31dbe949040000"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x64884e0",
+              "orig": "488d9d54feffff",
+              "new": "31dbe949040000"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "weather",
+      "feature": "world.weather.dynamic",
+      "label": "Weather variation",
+      "description": "The cycle picks from all 181 weather cycles instead of the region's sunny list.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x14e7421",
+          "orig": "488b74d608488d3cbf",
+          "new": "6bc043660f1f440000"
+        },
+        {
+          "rva": "0x14e742c",
+          "orig": "440fb74cfe10",
+          "new": "41b9b5000000"
+        },
+        {
+          "rva": "0x14e7435",
+          "orig": "41895708",
+          "new": "0f1f4000"
+        },
+        {
+          "rva": "0x14e7439",
+          "orig": "4c8b44fe08",
+          "new": "0f1f440000"
+        },
+        {
+          "rva": "0x14e7445",
+          "orig": "418b0490",
+          "new": "89d06690"
+        },
+        {
+          "rva": "0x14e744d",
+          "orig": "8d42ff",
+          "new": "8d4272"
+        },
+        {
+          "rva": "0x14e749f",
+          "orig": "418b0c90",
+          "new": "89d16690"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x14b8b01",
+              "orig": "488b74d608488d3cbf",
+              "new": "6bc043660f1f440000"
+            },
+            {
+              "rva": "0x14b8b0c",
+              "orig": "440fb74cfe10",
+              "new": "41b9b5000000"
+            },
+            {
+              "rva": "0x14b8b15",
+              "orig": "41895708",
+              "new": "0f1f4000"
+            },
+            {
+              "rva": "0x14b8b19",
+              "orig": "4c8b44fe08",
+              "new": "0f1f440000"
+            },
+            {
+              "rva": "0x14b8b25",
+              "orig": "418b0490",
+              "new": "89d06690"
+            },
+            {
+              "rva": "0x14b8b2d",
+              "orig": "8d42ff",
+              "new": "8d4272"
+            },
+            {
+              "rva": "0x14b8b7f",
+              "orig": "418b0c90",
+              "new": "89d16690"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "no-motion-blur",
+      "feature": "postfx.no_motion_blur",
+      "label": "No motion blur",
+      "description": "Motion blur off (it smears generated frames).",
+      "apply": "paused",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x4067792",
+          "orig": "8a8028050000",
+          "new": "30c090909090"
+        },
+        {
+          "rva": "0x64bbf36",
+          "orig": "8a8028050000",
+          "new": "30c090909090"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3f53ac2",
+              "orig": "8a8028050000",
+              "new": "30c090909090"
+            },
+            {
+              "rva": "0x63d20f6",
+              "orig": "8a8028050000",
+              "new": "30c090909090"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "low-shadows",
+      "feature": "graphics.low_shadows",
+      "label": "Lighter shadows",
+      "description": "Shadow map tier 1 (1280).",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f74417",
+          "orig": "8b83640c0000",
+          "new": "b80100000090"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3d1e2d8",
+              "orig": "8b83640c0000",
+              "new": "b80100000090"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "low-volumetrics",
+      "feature": "graphics.low_volumetrics",
+      "label": "Lighter volumetrics",
+      "description": "Volumetric raymarch and light at tier 0.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f741b9",
+          "orig": "8b83a80d0000",
+          "new": "31c090909090"
+        },
+        {
+          "rva": "0x3f741c5",
+          "orig": "8b83a40d0000",
+          "new": "31c090909090"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3d1e06c",
+              "orig": "8b83a80d0000",
+              "new": "31c090909090"
+            },
+            {
+              "rva": "0x3d1e078",
+              "orig": "8b83a40d0000",
+              "new": "31c090909090"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "low-reflections",
+      "feature": "graphics.low_reflections",
+      "label": "Lighter reflections",
+      "description": "Smaller reflection map.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f73f11",
+          "orig": "83bb880c000000",
+          "new": "39c09090909090"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3d1ddc4",
+              "orig": "83bb880c000000",
+              "new": "39c09090909090"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "low-bvh",
+      "feature": "graphics.low_bvh",
+      "label": "Lighter ray-tracing (BVH)",
+      "description": "Lighter ray-tracing acceleration structure.",
+      "apply": "launch",
+      "default": false,
+      "patches": [
+        {
+          "rva": "0x3f7444f",
+          "orig": "8b83bc0c0000",
+          "new": "31c090909090"
+        }
+      ],
+      "builds": {
+        "01.003.001": {
+          "patches": [
+            {
+              "rva": "0x3d1e310",
+              "orig": "8b83bc0c0000",
+              "new": "31c090909090"
+            }
+          ]
+        }
+      }
     }
   ]
 }

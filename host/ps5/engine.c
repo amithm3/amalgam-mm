@@ -3,7 +3,8 @@
  * Each engine is a provider's own released launcher (GPL-3.0), bundled with the host, started through the local loader
  * before the game launches, and driven through its own settings file so that it does frame generation only: the
  * manager's plugins provide every other fix.
- *   gk-lsfg/framegen       Amalgam v0.10.6's engine (gk-lzp-lsfg based); /data/lpz/gk.txt, re-read every second (live)
+ *   amalgam/framegen       Amalgam v0.10.6's engine (gk-lzp-lsfg based); /data/lpz/gk.txt, re-read every second (live)
+ *                          (01.003.001 has its own build of it: patches/amalgam-01.003.001.patch)
  *   lpz-framegen/framegen  LPZ Framegen v1.3.3; /data/lpz/config.txt, read at game launch
  *   ps5-mvfg/framegen      ps5-mvfg v0.8 (auto-baseps5.elf, 22 MB: not bundled, loaded from its plugin folder);
  *                          /data/ps5-fg-* flag files, frame-gen flags read live
@@ -32,7 +33,9 @@
 #include <unistd.h>
 
 extern const unsigned char amalgam_engine_elf[], amalgam_engine_elf_end[];
+extern const unsigned char amalgam3_engine_elf[], amalgam3_engine_elf_end[];
 extern const unsigned char lpz_engine_elf[], lpz_engine_elf_end[];
+extern const unsigned char vicetuner_engine_elf[], vicetuner_engine_elf_end[];
 
 
 #define AUTO_PID D("/data/lpz/auto.pid")
@@ -46,7 +49,8 @@ static int write_if_changed(const char *path, const char *t) {
   char old[2048] = ""; FILE *f = fopen(path, "r");
   if (f) { size_t n = fread(old, 1, sizeof old - 1, f); old[n] = 0; fclose(f); }
   if (!strcmp(old, t)) return 0;   /* unchanged: the engine would re-read it for nothing */
-  mkdir(D("/data/lpz"), 0777);
+  char dir[256]; snprintf(dir, sizeof dir, "%s", path);   /* make the config's own directory */
+  char *sl = strrchr(dir, '/'); if (sl) { *sl = 0; mkdir(dir, 0777); }
   char tmp[256]; snprintf(tmp, sizeof tmp, "%s.tmp", path);
   f = fopen(tmp, "w"); if (!f) return -1;
   fputs(t, f); fclose(f);
@@ -60,8 +64,9 @@ static int cfg_amalgam(int on, const struct amm_fix *F) {
            "fg=%d\nfps_target=%ld\ndrs_min=%ld\ndrs_max=%ld\nsharp=%ld\nfila=3\n"
            "no_vignette=0\nno_dof=0\nno_dark_edges=0\nno_lens_flare=0\nskip_intro=0\n"
            "low_shadows=0\nlow_volumetric=0\nlow_reflections=0\nlow_bvh=0\nmotion_blur=1\nweather_fix=0\nclose_fix=0\n"
-           "fps_counter=0\nmenu_combo=0\nfg_combo=1\ngame_menu=0\nmulti_session=1\n",
-           on, setting(F, "target", 40), setting(F, "drs_min", 55), setting(F, "drs_max", 65), setting(F, "sharp", 4));
+           "fps_counter=%ld\nmenu_combo=0\nfg_combo=1\ngame_menu=0\nmulti_session=1\n",
+           on, setting(F, "target", 40), setting(F, "drs_min", 55), setting(F, "drs_max", 65), setting(F, "sharp", 4),
+           setting(F, "fps_counter", 0));
   return write_if_changed(D("/data/lpz/gk.txt"), t);
 }
 
@@ -69,10 +74,11 @@ static int cfg_amalgam(int on, const struct amm_fix *F) {
 static int cfg_lpz(int on, const struct amm_fix *F) {
   struct { const char *k; long v; } ours[] = {
     {"frame_gen", on}, {"res_pct", setting(F, "scale", 60)}, {"nitidez", setting(F, "sharp", 4)},
-    {"gfx_leve", 0}, {"no_vignette", 0}, {"weather_fix", 0}, {"network", 0},
+    {"motion_blur", setting(F, "mblur", 0)},
+    {"gfx_leve", 0}, {"no_vignette", 0}, {"weather_fix", 0}, {"network", setting(F, "network", 0)},
   };
   const int n = (int)(sizeof ours / sizeof *ours);
-  char out[2048] = ""; size_t o = 0; int seen[8] = {0};
+  char out[2048] = ""; size_t o = 0; int seen[16] = {0};
   FILE *f = fopen(D("/data/lpz/config.txt"), "r");
   if (f) {
     char l[160];
@@ -98,15 +104,43 @@ static int cfg_mvfg(int on, const struct amm_fix *F) {
   long mode = setting(F, "mode", 30), gen = setting(F, "gen", 0), sharp = setting(F, "sharp", 0);
   flag("off", !on);
   flag("patch-120hz", on && mode == 40);
-  static const char *const GEN[] = {"lsfg", "fsr3", "hybrid", "mvfg"};
-  for (int g = 0; g < 4; g++) flag(GEN[g], on && gen == g);
+  /* v0.9 generators: MOTION (gen 0, native, no flag), FSR3 (gen 1), LSFG (gen 2). HYBRID and the old MVFG flag are gone. */
+  flag("fsr3", on && gen == 1);
+  flag("lsfg", on && gen == 2);
   static const char *const RCAS[] = {"rcas-low", "rcas-med", "rcas-high"};
   for (int r = 0; r < 3; r++) flag(RCAS[r], on && sharp == r + 1);
+  long output = setting(F, "output", 0), render = setting(F, "render", 0);
+  flag("output-4k", on && output == 1);
+  flag("render-1080", on && render == 1080);
+  flag("render-720", on && render == 720);
+  flag("stats", on && setting(F, "stats", 0));
+  flag("upscaler-taa", on && setting(F, "upscaler", 0) == 1);
+  long color = setting(F, "color", 0);
+  flag("color-subtle", on && color == 1);
+  flag("color-vivid", on && color == 2);
+  flag("color-cinema", on && color == 3);
+  flag("lodbias-auto", on && setting(F, "texture", 0));
   /* its other patches stay off: the manager's plugins provide those */
   flag("patch-closefix-off", 1); flag("keep-pssr", 1);
-  static const char *const MINE[] = {"patch-fps-unlock", "patch-fps-40", "patch-fps-full", "patch-noblur", "patch-fpscounter", "patch-skipintro"};
-  for (int i = 0; i < 6; i++) flag(MINE[i], 0);
+  static const char *const MINE[] = {"patch-fps-unlock", "patch-fps-40", "patch-fps-full"};
+  for (int i = 0; i < 3; i++) flag(MINE[i], 0);
   return 0;
+}
+
+/* ViceTuner: config.txt with frame generation only (its own fps/FG; every other ViceTuner patch off, since the
+ * manager's plugins own weather, close fix, no-vignette, lighter graphics, etc.). It re-reads this at each launch. */
+static int cfg_vicetuner(int on, const struct amm_fix *F) {
+  long ad = setting(F, "anti_downgrade", 0), hr = setting(F, "highres", 0);
+  char t[760];
+  snprintf(t, sizeof t,
+           "fps=%ld\nfg=%d\nres_pct=%ld\nrefresh_hz=auto\noutput_res=0\nmotion_blur=0\ndrs=%ld\n"
+           "low_shadows=0\nlow_reflections=0\nlow_volumetric=0\nlow_bvh=0\nlod_scale=0\n"
+           "sky_fix=%ld\nlod_lock=%ld\nquality_lock=%ld\nno_vignette=0\nno_grain=%ld\nno_ca=%ld\nweather_fix=0\nclose_fix=0\n"
+           "pro_highres=%ld\nbase_highres=%ld\npro_rt_half=0\npro_taa2u=0\nlfc=%ld\npreset=%ld\nweb_port=6160\n",
+           setting(F, "fps", 40), on, setting(F, "scale", 55), setting(F, "drs", 0),
+           ad, ad, ad, setting(F, "no_grain", 0), setting(F, "no_ca", 0), hr, hr, setting(F, "lfc", 0),
+           setting(F, "preset", 0));
+  return write_if_changed(D("/data/vicetuner/config.txt"), t);
 }
 
 /* ---------- containers ----------
@@ -118,6 +152,7 @@ static const char *const NONE[] = {NULL};
 static const char *const EXTRA_MVFG[] = {D("/data/user/patches/xml_prospero/PPSA38500.xml"), NULL};   /* PS Patch System: ps5-mvfg applies it */
 static const struct ns NS_LPZ = {D("/data/lpz"), "", KEEP_LPZ, NONE};
 static const struct ns NS_MVFG = {D("/data"), "ps5-fg-", NONE, EXTRA_MVFG};
+static const struct ns NS_VICETUNER = {D("/data/vicetuner"), "", NONE, NONE};
 
 static int rm_rf(const char *path) {   /* a file, or a folder and everything in it */
   struct stat st;
@@ -180,6 +215,7 @@ static int restore_ns(const struct ns *n, const char *from) {
 }
 
 struct engine {
+  const char *id;        /* names this engine in engine.txt: its fix, and the game build when a fix has one engine per build */
   const char *ref, *file, *name;
   const unsigned char *elf, *end;
   int (*cfg)(int on, const struct amm_fix *F);
@@ -188,14 +224,21 @@ struct engine {
   int heartbeat;         /* the lock carries a time that must be fresh (gk, LPZ); else the pid must just be alive */
   const struct ns *ns;   /* its container */
   const char *const *helpers;   /* process names of its own helpers (unique names only: never a shared payload.elf) */
+  int rebaseline;        /* a third-party resident patcher that captures a baseline of game code when it attaches and
+                            crashes the game if that code changes afterwards (ViceTuner's anti-conflict check). For such
+                            an engine the manager restarts it AFTER the deferred caves are applied, so it re-attaches to
+                            the already-modified game. gk/LPZ/mvfg do not need this (gk is the manager's own, coordinated). */
 };
 static const char *const HELP_GK[] = {"Amalgam-boot.elf", "Amalgam-fg.elf", NULL};
 static const char *const HELP_MVFG[] = {"ps5-mvfg.elf", NULL};
+static const char *const HELP_VICETUNER[] = {"ViceTuner.elf", NULL};
 static const char *const HELP_NONE[] = {NULL};   /* LPZ's helpers run as the generic payload.elf: not stopped by name */
 static const struct engine ENGINES[] = {
-  {"gk-lsfg/framegen", D("/data/amalgam-mm/plugins/gk-lsfg/amalgam-engine.elf"), "gk", amalgam_engine_elf, amalgam_engine_elf_end, cfg_amalgam, 1, AUTO_PID, 1, &NS_LPZ, HELP_GK},
-  {"lpz-framegen/framegen", D("/data/amalgam-mm/plugins/lpz-framegen/lpz-engine.elf"), "LPZ", lpz_engine_elf, lpz_engine_elf_end, cfg_lpz, 0, AUTO_PID, 1, &NS_LPZ, HELP_NONE},
-  {"ps5-mvfg/framegen", D("/data/amalgam-mm/plugins/ps5-mvfg/mvfg-engine.elf"), "mvfg", NULL, NULL, cfg_mvfg, 1, D("/data/ps5-fg-auto.pid"), 0, &NS_MVFG, HELP_MVFG},
+  {"amalgam/framegen", "amalgam/framegen", D("/data/amalgam-mm/plugins/amalgam/amalgam-engine.elf"), "gk", amalgam_engine_elf, amalgam_engine_elf_end, cfg_amalgam, 1, AUTO_PID, 1, &NS_LPZ, HELP_GK, 0},
+  {"lpz-framegen/framegen", "lpz-framegen/framegen", D("/data/amalgam-mm/plugins/lpz-framegen/lpz-engine.elf"), "LPZ", lpz_engine_elf, lpz_engine_elf_end, cfg_lpz, 0, AUTO_PID, 1, &NS_LPZ, HELP_NONE, 0},
+  {"ps5-mvfg/framegen", "ps5-mvfg/framegen", D("/data/amalgam-mm/plugins/ps5-mvfg/mvfg-engine.elf"), "mvfg", NULL, NULL, cfg_mvfg, 1, D("/data/ps5-fg-auto.pid"), 0, &NS_MVFG, HELP_MVFG, 0},
+  {"vicetuner/framegen", "vicetuner/framegen", D("/data/amalgam-mm/plugins/vicetuner/vicetuner-engine.elf"), "vicetuner", vicetuner_engine_elf, vicetuner_engine_elf_end, cfg_vicetuner, 1, D("/system_tmp/gtavi-unlockfps.pid"), 0, &NS_VICETUNER, HELP_VICETUNER, 1},
+  {"amalgam/framegen@01.003.001", "amalgam/framegen", D("/data/amalgam-mm/plugins/amalgam/amalgam-engine-01.003.001.elf"), "gk", amalgam3_engine_elf, amalgam3_engine_elf_end, cfg_amalgam, 1, AUTO_PID, 1, &NS_LPZ, HELP_GK, 0},
 };
 #define NENGINES ((int)(sizeof ENGINES / sizeof *ENGINES))
 
@@ -241,8 +284,18 @@ static void cdir(const struct engine *e, const char *sub, char *out, size_t n) {
   char base[400]; snprintf(base, sizeof base, D("/data/amalgam-mm/plugins/%s"), pid); mkdir(base, 0755);
   snprintf(out, n, "%s/%s", base, sub); mkdir(out, 0755);
 }
+static int entries(const char *dir) {
+  DIR *d = opendir(dir); int n = 0; struct dirent *x;
+  if (d) { while ((x = readdir(d))) if (strcmp(x->d_name, ".") && strcmp(x->d_name, "..")) n++; closedir(d); }
+  return n;
+}
 static int park(const struct engine *e) {        /* before it starts: its namespace is emptied into parked/ */
   char p[512]; cdir(e, "parked", p, sizeof p);
+  if (entries(p)) {   /* the user's files are parked already: what lies here now is an earlier engine's, never put it over them */
+    char r[512]; cdir(e, "run", r, sizeof r);
+    move_ns(e->ns, r);
+    return 0;
+  }
   return move_ns(e->ns, p);
 }
 static int unpark(const struct engine *e) {      /* after it stopped: its output to run/, the parked files back */
@@ -251,13 +304,38 @@ static int unpark(const struct engine *e) {      /* after it stopped: its output
   return restore_ns(e->ns, p);
 }
 
+/* Rest mode freezes the engine and the manager alike: on waking, the engine's stamp is as old as the rest was long, though
+   the engine is alive. Judged by that stamp alone it was started a second time. After a gap in the manager's own time,
+   its stamp gets WAKE_S to be renewed before it counts as gone. */
+#define WAKE_S 30
+#ifdef ENGINE_TEST
+long engine_test_skew;
+#define wall() ((long)time(NULL) + engine_test_skew)
+#else
+#define wall() ((long)time(NULL))
+#endif
+static long g_woke;
+static void note_time(void) {   /* called every few seconds (engine_tick) */
+  static long last; long now = wall();
+  if (last && (now - last > 15 || now < last)) g_woke = now;
+  last = now;
+}
 static int pid_of(const struct engine *e) {
-  FILE *f = fopen(e->pidfile, "r"); int pid = 0; long x = 0, t = 0;
-  if (!f) return 0;
-  int n = fscanf(f, "%d %ld %ld", &pid, &x, &t);
-  fclose(f);
+  int pid = 0, n = 0; long x = 0, t = 0;
+  for (int i = 0; i < 3; i++) {   /* the stamp is rewritten in place: caught between truncate and write it reads short */
+    FILE *f = fopen(e->pidfile, "r");
+    if (!f) return 0;
+    n = fscanf(f, "%d %ld %ld", &pid, &x, &t);
+    fclose(f);
+    if (n >= (e->heartbeat ? 3 : 1)) break;
+    usleep(20000);
+  }
   if (n < 1 || pid <= 0 || kill(pid, 0)) return 0;
-  if (e->heartbeat) { long now = (long)time(NULL); if (n < 3 || now - t < 0 || now - t >= 15) return 0; }
+  if (e->heartbeat) {
+    long now = wall();
+    if (n < 3) return 0;
+    if ((now - t < 0 || now - t >= 15) && !(g_woke && now - g_woke >= 0 && now - g_woke < WAKE_S)) return 0;
+  }
   return pid;
 }
 int engine_pid(void) {
@@ -281,7 +359,9 @@ static int kill_named(const char *const *names) {
   return n;
 #endif
 }
+static int running_is(const char *id);
 static void stop(const struct engine *e, int pid) {
+  int ours = running_is(e->id);   /* one the user started works on the user's own files: they stay where they are */
   kill(pid, SIGKILL); remove(e->pidfile);
   kill_named(e->helpers);
   if (!strcmp(e->name, "mvfg")) {   /* its armed payload and arm marker too */
@@ -291,7 +371,7 @@ static void stop(const struct engine *e, int pid) {
     remove(D("/data/ps5-fg-armed.pid")); remove(D("/data/ps5-fg-autoarm"));
   }
   usleep(300000);   /* let it go before its files move */
-  unpark(e);
+  if (ours) unpark(e);
   remove(ENGINE_TXT);
 }
 
@@ -313,32 +393,68 @@ static const struct amm_fix *find(const struct amm_ctx *c, const char *ref) {
   }
   return NULL;
 }
-static void running_set(const char *ref) {
-  FILE *f = fopen(ENGINE_TXT, "w"); if (f) { fprintf(f, "%s contained\n", ref); fclose(f); }
+static void running_set(const char *id) {
+  FILE *f = fopen(ENGINE_TXT, "w"); if (f) { fprintf(f, "%s contained\n", id); fclose(f); }
 }
-static int running_is(const char *ref) {
+static int running_is(const char *id) {
   char l[160] = ""; FILE *f = fopen(ENGINE_TXT, "r");
   if (f) { if (!fgets(l, sizeof l, f)) l[0] = 0; fclose(f); }
   l[strcspn(l, "\r\n")] = 0;
-  char want[180]; snprintf(want, sizeof want, "%s contained", ref);
+  char want[180]; snprintf(want, sizeof want, "%s contained", id);
   return !strcmp(l, want);   /* an engine started before containers counts as foreign: restarted cleanly */
+}
+
+/* Park the engine's files, write its settings and launch it through the loader (port 9021). Shared by engine_sync
+   (before the game) and engine_rebaseline (after the deferred caves). */
+#define START_MS 20000   /* an engine writes its lock a moment after it was launched: until then it is "starting" */
+static const struct engine *g_started;
+static struct timespec g_started_at;
+static int starting(void) {
+  struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+  return g_started && (now.tv_sec - g_started_at.tv_sec) * 1000L + (now.tv_nsec - g_started_at.tv_nsec) / 1000000L < START_MS;
+}
+static int start_engine(const struct engine *want, const struct amm_fix *WF, char *msg, size_t msglen) {
+  for (int e = 0; e < NENGINES; e++) kill_named(ENGINES[e].helpers);   /* orphans of an engine stopped earlier */
+  int parked = park(want);
+  if (want->cfg(1, WF)) { unpark(want); snprintf(msg, msglen, "could not write the %s engine's settings", want->name); return -1; }
+  int lrc;
+  if (want->elf) lrc = launch(want->elf, want->end);
+  else {   /* read the plugin's ELF from disk */
+    FILE *f = fopen(want->file, "rb"); unsigned char *b = NULL; long n = 0;
+    if (f && !fseek(f, 0, SEEK_END) && (n = ftell(f)) > 0 && !fseek(f, 0, SEEK_SET) && (b = malloc((size_t)n)) && fread(b, 1, (size_t)n, f) == (size_t)n)
+      lrc = launch(b, b + n);
+    else lrc = -1;
+    if (f) fclose(f);
+    free(b);
+  }
+  if (lrc) { unpark(want); snprintf(msg, msglen, "could not start the %s frame-generation engine (loader on port 9021)", want->name); return -1; }
+  running_set(want->id);
+  g_started = want; clock_gettime(CLOCK_MONOTONIC, &g_started_at);
+  if (parked) snprintf(msg, msglen, "Frame generation (%s): engine started in its own space (%d earlier file%s set aside), ready for the next game launch", want->name, parked, parked == 1 ? "" : "s");
+  else snprintf(msg, msglen, "Frame generation (%s): engine started, ready for the next game launch", want->name);
+  return 2;
 }
 
 int engine_sync(const struct amm_ctx *c, int game_running, char *msg, size_t msglen) {
   msg[0] = 0;
+  note_time();
   const struct engine *want = NULL; const struct amm_fix *WF = NULL;
   for (int e = 0; e < NENGINES; e++) {
     const struct amm_fix *F = find(c, ENGINES[e].ref);
-    if (F && F->active && F->plugin->enabled && F->service_ready) { want = &ENGINES[e]; WF = F; }
+    if (F && F->active && F->plugin->enabled && F->service_ready && !strcmp(strrchr(ENGINES[e].file, '/') + 1, F->service_elf)) { want = &ENGINES[e]; WF = F; }
   }
   int pid = 0; const struct engine *have = NULL, *any = NULL;
   for (int e = 0; e < NENGINES; e++) {
     int p = pid_of(&ENGINES[e]);
     if (!p) continue;
     if (!any) { any = &ENGINES[e]; pid = p; }
-    if (running_is(ENGINES[e].ref)) { have = &ENGINES[e]; pid = p; }
+    if (running_is(ENGINES[e].id)) { have = &ENGINES[e]; pid = p; }
   }
-  if (!have) have = NULL;
+  if (pid) g_started = NULL;   /* it is up */
+  else if (starting()) {       /* launched a moment ago: a second start would run two of them. Decide once it is up */
+    if (want == g_started && want->cfg(1, WF)) { snprintf(msg, msglen, "could not write the %s engine's settings", want->name); return -1; }
+    return 0;
+  }
 
   if (want && have == want) {   /* running: keep its settings in line */
     if (want->cfg(1, WF)) { snprintf(msg, msglen, "could not write the %s engine's settings", want->name); return -1; }
@@ -356,26 +472,30 @@ int engine_sync(const struct amm_ctx *c, int game_running, char *msg, size_t msg
     pid = 0;
   }
   if (!want) return 0;
-  if (want->cfg(1, WF)) { snprintf(msg, msglen, "could not write the %s engine's settings", want->name); return -1; }
+  /* its settings are written by start_engine, after the user's own files were set aside */
   if (game_running) { snprintf(msg, msglen, "Frame generation (%s) starts with the next game launch", want->name); return 1; }
-  for (int e = 0; e < NENGINES; e++) kill_named(ENGINES[e].helpers);   /* orphans of an engine stopped earlier */
-  int parked = park(want);
-  if (want->cfg(1, WF)) { unpark(want); snprintf(msg, msglen, "could not write the %s engine's settings", want->name); return -1; }
-  int lrc;
-  if (want->elf) lrc = launch(want->elf, want->end);
-  else {   /* read the plugin's ELF from disk */
-    FILE *f = fopen(want->file, "rb"); unsigned char *b = NULL; long n = 0;
-    if (f && !fseek(f, 0, SEEK_END) && (n = ftell(f)) > 0 && !fseek(f, 0, SEEK_SET) && (b = malloc((size_t)n)) && fread(b, 1, (size_t)n, f) == (size_t)n)
-      lrc = launch(b, b + n);
-    else lrc = -1;
-    if (f) fclose(f);
-    free(b);
+  return start_engine(want, WF, msg, msglen);
+}
+
+/* A resident third-party FG engine (ViceTuner) captures a baseline of the game's code when it attaches and crashes the
+   game if that code changes afterwards. The manager applies the deferred caves (those that overflow into the in-game
+   DirectMemory pool) a few seconds into gameplay -- after such an engine has already attached -- so the engine must be
+   restarted then, to re-attach to the now-fully-modified game and baseline afresh. Called once, right after the
+   deferred batch. gk/LPZ/mvfg have rebaseline=0 and are untouched (gk is the manager's own, already coordinated). */
+int engine_rebaseline(const struct amm_ctx *c, char *msg, size_t msglen) {
+  msg[0] = 0;
+  for (int e = 0; e < NENGINES; e++) {
+    if (!ENGINES[e].rebaseline) continue;
+    int p = pid_of(&ENGINES[e]);
+    if (!p || !running_is(ENGINES[e].id)) continue;   /* only the engine the manager started and that is actually up */
+    const struct amm_fix *WF = find(c, ENGINES[e].ref);
+    if (!WF || !WF->active) continue;
+    stop(&ENGINES[e], p);
+    int rc = start_engine(&ENGINES[e], WF, msg, msglen);
+    if (rc == 2) snprintf(msg, msglen, "Frame generation (%s): re-attached after the game's mods were applied", ENGINES[e].name);
+    return rc;
   }
-  if (lrc) { unpark(want); snprintf(msg, msglen, "could not start the %s frame-generation engine (loader on port 9021)", want->name); return -1; }
-  running_set(want->ref);
-  if (parked) snprintf(msg, msglen, "Frame generation (%s): engine started in its own space (%d earlier file%s set aside), ready for the next game launch", want->name, parked, parked == 1 ? "" : "s");
-  else snprintf(msg, msglen, "Frame generation (%s): engine started, ready for the next game launch", want->name);
-  return 2;
+  return 0;
 }
 
 #ifdef ENGINE_TEST
@@ -387,7 +507,7 @@ int engine_test_cfg(int e, int on) { return ENGINES[e].cfg(on, NULL); }
 /* the process names of the engine the manager started, so it isn't reported as another patcher */
 const char *engine_own_names(void) {
   for (int e = 0; e < NENGINES; e++)
-    if (pid_of(&ENGINES[e]) && running_is(ENGINES[e].ref))
+    if (pid_of(&ENGINES[e]) && running_is(ENGINES[e].id))
       return !strcmp(ENGINES[e].name, "gk") ? "Amalgam" : !strcmp(ENGINES[e].name, "mvfg") ? "mvfg" : "";
   return NULL;
 }

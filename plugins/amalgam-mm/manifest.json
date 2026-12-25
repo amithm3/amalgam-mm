@@ -8,7 +8,8 @@
   "version": "built in",
   "credits": "The in-game tab follows Amalgam's Graphics tab (https://github.com/amithm3/amalgam), which implemented independently the Settings-tab mechanism VI-Patch by ZiZc3 showed.",
   "builds": [
-    "01.002.001"
+    "01.002.001",
+    "01.003.001"
   ],
   "fixes": [
     {
@@ -20,11 +21,11 @@
       "description": "A Mods tab in GTA VI's own Settings, built at game start from your plugins: pick versions and change settings without leaving the game.",
       "service": {
         "elf": "builtin",
-        "source": "https://github.com/amithm3/amalgam-mod-manager"
+        "source": "https://github.com/amithm3/amalgam-mm"
       },
       "claims": [
         {
-          "rva": "0x8f69380",
+          "rva": "0x8f69400",
           "len": 128,
           "what": "tab code (text lookup, rows)"
         },
@@ -34,9 +35,9 @@
           "what": "tab code (tab, strings, attributes)"
         },
         {
-          "rva": "0xa3eda40",
+          "rva": "0xa3ee2f0",
           "len": 6592,
-          "what": "tab text, rows and tables"
+          "what": "tab text, rows and tables (above ViceTuner's VTFG struct at 0xa3eda40)"
         },
         {
           "rva": "0xe7c5500",
@@ -63,7 +64,53 @@
           "orig": "b102",
           "what": "settings flag"
         }
-      ]
+      ],
+      "builds": {
+        "01.003.001": {
+          "claims": [
+            {
+              "rva": "0x8ec9380",
+              "len": 128,
+              "what": "tab code (text lookup, rows)"
+            },
+            {
+              "rva": "0x8ec9580",
+              "len": 320,
+              "what": "tab code (tab, strings, attributes)"
+            },
+            {
+              "rva": "0xa349bc0",
+              "len": 9024,
+              "what": "tab text, rows and tables"
+            },
+            {
+              "rva": "0xe6e1e00",
+              "len": 2816,
+              "what": "tab values and row members"
+            },
+            {
+              "rva": "0x1e19c48",
+              "orig": "4155415453",
+              "what": "text lookup hook"
+            },
+            {
+              "rva": "0x50b18d4",
+              "orig": "ff9080000000",
+              "what": "tab bar hook"
+            },
+            {
+              "rva": "0x519e175",
+              "orig": "418b94241c020000",
+              "what": "settings registry hook"
+            },
+            {
+              "rva": "0x51c878a",
+              "orig": "b102",
+              "what": "settings flag"
+            }
+          ]
+        }
+      }
     }
   ]
 }

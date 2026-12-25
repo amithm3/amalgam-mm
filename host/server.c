@@ -46,15 +46,15 @@ int amm_server_reload(struct amm_server *s) {
   amm_free(&s->ctx);
   s->error[0] = 0; s->loaded = 0;
   char *e = s->error;
-  if (amm_load_registry(&s->ctx, s->registry, e) || amm_load_plugins(&s->ctx, s->plugins, e)) return -1;
+  if (amm_load_registry(&s->ctx, s->registry, e) || amm_select_build(&s->ctx, s->build ? s->build : s->ctx.builds[0].id, e) ||
+      amm_load_plugins(&s->ctx, s->plugins, e)) return -1;
   s->loaded = 1;
   for (int i = 0; i < s->navoid && i < 32; i++) { s->ctx.avoid[i].start = s->avoid[i].start; s->ctx.avoid[i].end = s->avoid[i].end; }
   s->ctx.navoid = s->navoid < 32 ? s->navoid : 32;
   s->ctx.nextra = 0;
-  if (s->xmem_proven)    /* the host maps a near DirectMemory pool at gameplay and places overflow caves in it; count on it for fit */
+  if (s->xmem_proven && s->ctx.build->pool)    /* the host maps a near DirectMemory pool at gameplay and places overflow caves in it; count on it for fit */
     s->ctx.extra[s->ctx.nextra++] = (struct amm_region){AMM_CODE, AMM_XMEM_RVA, AMM_XMEM_RVA + s->xmem_size, NULL};
-  if (amm_select_build(&s->ctx, s->build ? s->build : s->ctx.builds[0].id, e) ||
-      amm_resolve(&s->ctx, s->settings, e) || amm_layout(&s->ctx, e)) return -1;
+  if (amm_resolve(&s->ctx, s->settings, e) || amm_layout(&s->ctx, e)) return -1;
   return 0;
 }
 
@@ -128,22 +128,38 @@ static int select_locked(struct amm_server *s, const char *feature, const char *
   /* a version that can't run with other features (e.g. a frame generator that applies its own close fix) turns them
    * off, and says so, instead of leaving the user with an error to work out */
   g_also[0] = 0;
+  /* Turn off every feature that can't run alongside the one just selected, in BOTH directions, so the
+   * UI resolves the conflict instead of leaving an error for the user: (a) features this provider
+   * excludes, and (b) features whose active provider excludes this one. `excludes` is thus effectively
+   * symmetric; resolve.c refuses either way, this just makes the picker clear it automatically. */
+  const char *sel_label = feature;
+  for (int f = 0; f < s->ctx.nfeatures; f++) if (!strcmp(s->ctx.features[f], feature)) sel_label = s->ctx.feature_labels[f];
+  const char *offs[64]; int noff = 0;
   for (int i = 0; s->loaded && i < s->ctx.nplugins; i++) for (int k = 0; k < s->ctx.plugins[i].nfixes; k++) {
-    const struct amm_fix *F = &s->ctx.plugins[i].fixes[k]; char r[160];
-    snprintf(r, sizeof r, "%s/%s", F->plugin->id, F->id);
-    if (strcmp(r, ref)) continue;
-    size_t o = 0; int n = 0;
-    for (int x = 0; x < F->nexcludes; x++) {
-      const char *label = F->excludes[x];
-      int was_on = feature_on(&s->ctx, F->excludes[x]);
-      for (int f = 0; f < s->ctx.nfeatures; f++) if (!strcmp(s->ctx.features[f], F->excludes[x])) label = s->ctx.feature_labels[f];
-      json_set(json_obj(cfg, "select"), F->excludes[x], json_new_str("off"));
-      if (!was_on) continue;   /* already off: nothing to tell */
-      n++;
-      o += (size_t)snprintf(g_also + o, o < sizeof g_also ? sizeof g_also - o : 0, "%s%s", o ? ", " : "", label);
+    const struct amm_fix *G = &s->ctx.plugins[i].fixes[k]; char r[160];
+    snprintf(r, sizeof r, "%s/%s", G->plugin->id, G->id);
+    int is_sel = !strcmp(r, ref);
+    for (int x = 0; x < G->nexcludes; x++) {
+      const char *victim = NULL;
+      if (is_sel) victim = G->excludes[x];                                     /* (a) selected provider excludes it */
+      else if (G->active && G->feature && !strcmp(G->excludes[x], feature))    /* (b) an active rule excludes the new feature */
+        victim = G->feature;
+      if (!victim || !strcmp(victim, feature)) continue;
+      int dup = 0; for (int j = 0; j < noff; j++) if (!strcmp(offs[j], victim)) dup = 1;
+      if (!dup && noff < (int)(sizeof offs / sizeof offs[0])) offs[noff++] = victim;
     }
-    if (o && o < sizeof g_also) snprintf(g_also + o, sizeof g_also - o, " turned off: %s can't run with %s", F->plugin->short_name, x_plural(n));
   }
+  size_t o = 0; int n = 0;
+  for (int j = 0; j < noff; j++) {
+    int was_on = feature_on(&s->ctx, offs[j]);
+    const char *label = offs[j];
+    for (int f = 0; f < s->ctx.nfeatures; f++) if (!strcmp(s->ctx.features[f], offs[j])) label = s->ctx.feature_labels[f];
+    json_set(json_obj(cfg, "select"), offs[j], json_new_str("off"));
+    if (!was_on) continue;   /* already off: nothing to tell */
+    n++;
+    o += (size_t)snprintf(g_also + o, o < sizeof g_also ? sizeof g_also - o : 0, "%s%s", o ? ", " : "", label);
+  }
+  if (o && o < sizeof g_also) snprintf(g_also + o, sizeof g_also - o, " turned off: can't run with %s, re-enable %s by hand", sel_label, x_plural(n));
   int rc = settings_change(s, cfg, err);
   json_free(cfg);
   return rc;

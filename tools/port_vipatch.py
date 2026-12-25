@@ -44,6 +44,13 @@ MAP = {
     'Ultrawide 21:9':          ('ultrawide-21-9', 'display.aspect', 'Ultrawide 21:9', 'launch', False),
     'Ultrawide 32:9':          ('ultrawide-32-9', 'display.aspect', 'Ultrawide 32:9', 'launch', False),
     'Freecam':                 ('freecam', 'camera.freecam', 'Freecam (R3 + D-pad Left)', 'launch', False),
+    'No Camera Shake':         ('no-camera-shake', 'camera.no_shake', 'No camera shake', 'launch', False),
+    'Gyro aim':                ('gyro-aim', 'camera.gyro_aim', 'Gyro aim', 'launch', False),
+    'Gore dead bodies':        ('gore-bodies', 'content.gore', 'Gore on dead bodies', 'launch', False),
+    'Dismemberment 25%':       ('dismember-25', 'content.dismemberment', 'Dismemberment 25%', 'launch', False),
+    'Dismemberment 50%':       ('dismember-50', 'content.dismemberment', 'Dismemberment 50%', 'launch', False),
+    'Dismemberment 100%':      ('dismember-100', 'content.dismemberment', 'Dismemberment 100%', 'launch', False),
+    'No criminal profile':     ('no-criminal-profile', 'game.no_criminal_profile', 'No criminal profile', 'launch', False),
 }
 
 
@@ -138,6 +145,8 @@ def make_placed(fix):
     try:
         tm = {}
         for c in caves:
+            if c.get('kind') in ('data', 'rodata'):  # data/rodata tables are read by caves, not disassembled
+                continue
             code = bytes.fromhex(c['init'])
             tm[c['name']] = template(code, c['_at'], caves, (c['_at'], c['_at'] + c['size']))
         pt = []
@@ -147,6 +156,8 @@ def make_placed(fix):
             pt.append(template(new, rva, caves, None) if refs else p['new'])
         # 1. resolved at VI-Patch's own addresses, every template gives back VI-Patch's bytes
         for c in caves:
+            if c.get('kind') in ('data', 'rodata'):
+                continue
             if resolve_py(tm[c['name']], c['_at'], caves) != bytes.fromhex(c['init']):
                 raise ValueError(f'{c["name"]}: template does not round-trip')
         for p, t in zip(fix['patches'], pt):
@@ -155,7 +166,7 @@ def make_placed(fix):
         # 2. resolved somewhere else, no 32-bit value may still point at a cave's old address (a missed reference)
         moved = [dict(c, _at=c['_at'] + 0x100000) for c in caves]
         olds = [(c['_at'], c['_at'] + c['size']) for c in caves]
-        for nm, t, at in [(c['name'], tm[c['name']], m['_at']) for c, m in zip(caves, moved)] + \
+        for nm, t, at in [(c['name'], tm[c['name']], m['_at']) for c, m in zip(caves, moved) if c.get('kind') not in ('data', 'rodata')] + \
                          [(p['rva'], t, int(p['rva'], 16)) for p, t in zip(fix['patches'], pt)]:
             b = resolve_py(t, at, moved)
             for k in range(len(b) - 3):
@@ -170,7 +181,9 @@ def make_placed(fix):
         return
     for c in caves:
         at = c.pop('_at'); del c['at']
-        c['init'] = tm[c['name']]; c['align'] = min(64, at & -at)
+        if c.get('kind') not in ('data', 'rodata'):  # data/rodata tables keep their raw bytes; only code is templated
+            c['init'] = tm[c['name']]
+        c['align'] = min(64, at & -at)
     for p, t in zip(fix['patches'], pt):
         p['new'] = t
     print(f'{fix["id"]}: {len(caves)} caves placed by the manager', file=sys.stderr)

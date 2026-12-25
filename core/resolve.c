@@ -12,6 +12,8 @@ int amm_supports(const struct amm_plugin *P, const struct amm_build *B) {
   return 0;
 }
 
+int amm_fix_supported(const struct amm_fix *F, const struct amm_build *B) { return !F->unsupported && amm_supports(F->plugin, B); }
+
 /* providers of a feature for the current build, in plugin order */
 int amm_providers(const struct amm_ctx *c, const char *feature, struct amm_fix **out, int max) {
   int n = 0;
@@ -19,7 +21,7 @@ int amm_providers(const struct amm_ctx *c, const char *feature, struct amm_fix *
     if (!c->plugins[i].enabled || !amm_supports(&c->plugins[i], c->build)) continue;
     for (int k = 0; k < c->plugins[i].nfixes; k++) {
       struct amm_fix *F = &c->plugins[i].fixes[k];
-      if (!strcmp(F->feature, feature) && n < max) out[n++] = F;
+      if (!F->unsupported && !strcmp(F->feature, feature) && n < max) out[n++] = F;
     }
   }
   return n;
@@ -81,7 +83,7 @@ int amm_resolve(struct amm_ctx *c, const char *settings_path, char *err) {
       struct amm_fix *F = find_fix(c, choice->str);
       if (!F) { rc = E("settings: select.%s = %s: no such installed fix", feature, choice->str); break; }
       if (strcmp(F->feature, feature)) { rc = E("settings: %s provides %s, not %s", choice->str, F->feature, feature); break; }
-      if (!amm_supports(F->plugin, c->build)) { rc = E("settings: %s does not support game build %s", choice->str, c->build->id); break; }
+      if (!amm_fix_supported(F, c->build)) continue;   /* made for another game version: the choice is kept, the feature stays off here */
       if (F->plugin->enabled) F->active = 1;   /* a disabled plugin's choice leaves the feature off */
     } else {
       for (int p = 0; p < n; p++) if (prov[p]->def) { prov[p]->active = 1; break; }

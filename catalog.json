@@ -6,31 +6,31 @@
       "id": "vi-patch",
       "name": "VI-Patch",
       "author": "ZiZc3",
-      "version": "1.9.2",
+      "version": "1.9.4-r2",
       "license": "GPL-3.0",
-      "description": "All 25 VI-Patch 1.9.2 patches: frame rate presets, render resolution, no motion blur/bloom/vignette/dark edges/depth of field/lens flare, skip intro, close fix, two weather fixes, first person, character options, PS5-Pro presets, ultrawide, freecam.",
-      "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/vi-patch/manifest.json",
-      "sha256": "60bcda9a538dc8bd87d97627d2eb4547e9c7284673eaf3ba404fa12a7a113c82"
+      "description": "All 31 VI-Patch 1.9.4 patches: frame rate presets, render resolution, no motion blur/bloom/vignette/dark edges/depth of field/lens flare, no camera shake, gyro aim, skip intro, close fix, two weather fixes, first person, character options, gore and dismemberment, PS5-Pro presets, ultrawide, freecam. 12 of them also for GTA VI 01.003.001.",
+      "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mm/main/plugins/vi-patch/manifest.json",
+      "sha256": "391a9634146397e83e5e730a8f2f8775040fde253f442515c241b678345d6e72"
     },
     {
-      "id": "hsgod-unlocker",
-      "name": "GTA VI FPS Unlocker",
+      "id": "vicetuner",
+      "name": "ViceTuner",
       "author": "HSgod",
-      "version": "1.32 (main eb30644)",
+      "version": "2.1.0-r2",
       "license": "GPL-3.0",
-      "description": "Dynamic weather (forecast bypass + 181-cycle pick) and the close-game fix.",
-      "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/hsgod-unlocker/manifest.json",
-      "sha256": "37a772f365346219921869d26b910088b7589c88274dbbe17fcfe72e0bd9a115"
+      "description": "ViceTuner v2.1.0: native frame generation (30->60 / 40->80), FPS cap, live render resolution, PS5-Pro RT/upscaler options, lighter shadows/reflections/volumetrics/BVH, LOD scale, no motion blur, close fix, weather. 18 fixes also for GTA VI 01.003.001 (not its frame generation).",
+      "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mm/main/plugins/vicetuner/manifest.json",
+      "sha256": "9883ff49db8addbda07a1c823ebe7d07a9d0f75a2c07edb9fae6f29c645577f0"
     },
     {
       "id": "amalgam",
       "name": "Amalgam",
       "author": "amithm3",
-      "version": "0.10.6",
+      "version": "0.10.6-r2",
       "license": "GPL-3.0",
-      "description": "Amalgam's own no vignette and no dark edges.",
-      "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/amalgam/manifest.json",
-      "sha256": "65aaa926e145f4630e97d555f6b0dcd48e5d101233a20ab9479e49fcdf4439b1"
+      "description": "Amalgam frame generation (LSFG, dynamic render scale, HDMI 120 Hz, HDR) plus close-game fix, dynamic weather, no motion blur, lighter shadows/volumetrics/reflections/ray-tracing, no vignette, no dark edges, no depth of field, no lens flare and skip intro. For GTA VI 01.002.001 and 01.003.001.",
+      "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mm/main/plugins/amalgam/manifest.json",
+      "sha256": "196475a2a41a64ba0dac124c6f10d570bf21e509b3b4f06cfc2932e292059719"
     },
     {
       "id": "lpz-framegen",
@@ -38,29 +38,19 @@
       "author": "Lilpez",
       "version": "1.3.3",
       "license": "GPL-3.0-or-later",
-      "description": "MihawkGen frame generation 30 → 60 on 60 Hz displays, plus LPZ's close, weather, motion blur, vignette and graphics fixes.",
-      "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/lpz-framegen/manifest.json",
-      "sha256": "d76c423eba91d3d9a4af810e576379f80d97dcaa1998446b4e201ee85d49d957"
-    },
-    {
-      "id": "gk-lsfg",
-      "name": "gk-lzp-lsfg",
-      "author": "gangouskhan",
-      "version": "0.9",
-      "license": "GPL-3.0",
-      "description": "LSFG frame generation 40 → 80 with dynamic render scale on 120 Hz, plus gk's close, weather, motion blur and graphics fixes.",
-      "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/gk-lsfg/manifest.json",
-      "sha256": "1edeef4ddc41a0d2b07c47851f59b25276c6147cd95914eeebe6241761c165d8"
+      "description": "MihawkGen frame generation 30 \u2192 60 on 60 Hz displays, plus LPZ's close, weather, motion blur, vignette and graphics fixes.",
+      "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mm/main/plugins/lpz-framegen/manifest.json",
+      "sha256": "8dd9219baa64483fff9b389385da4eaddb95b104f3adda2e56fecf35ec5736cd"
     },
     {
       "id": "ps5-mvfg",
       "name": "ps5-mvfg",
       "author": "Swordpdf",
-      "version": "0.8",
+      "version": "0.9",
       "license": "GPL-3.0",
-      "description": "ps5-mvfg frame generation (LSFG, FSR3, hybrid, MVFG; base PS5) plus its FPS presets, FPS counter, motion blur, skip intro and close fix.",
-      "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mod-manager/main/plugins/ps5-mvfg/manifest.json",
-      "sha256": "341b0ab79f163e86d864cb84cb809d1110f847027b94d3cff13d925843852f3b"
+      "description": "ps5-mvfg v0.9: one engine for PS5 and PS5 Pro, native frame generation (30->60 / 40->120) with MOTION, FSR3 or LSFG generators, RCAS sharpening, live render resolution, PSSR kept on the Pro.",
+      "manifest": "https://raw.githubusercontent.com/amithm3/amalgam-mm/main/plugins/ps5-mvfg/manifest.json",
+      "sha256": "37fece0b5398a281265493c3a9fafc72dc51d880d2e7f6cebd42cf3be8cca64c"
     }
   ]
 }

@@ -5,7 +5,7 @@
   "short": "mvfg",
   "author": "Swordpdf",
   "license": "GPL-3.0",
-  "version": "0.8",
+  "version": "0.9",
   "credits": "Swordpdf and the ps5-mvfg contributors (https://github.com/Swordpdf/ps5-mvfg). Its patch sites are credited per fix as ps5-mvfg credits them (Criminal, Eizovoid, ZiZc3, leomars32012-cyber / LPZ Framegen, artjsalina5).",
   "builds": [
     "01.002.001"
@@ -26,8 +26,8 @@
       },
       "excludes": [
         "display.output_res",
-        "manager.settings_tab",
-        "timing.fps_cap"
+        "timing.fps_cap",
+        "manager.settings_tab"
       ],
       "claims": [
         {
@@ -187,14 +187,12 @@
           "values": [
             0,
             1,
-            2,
-            3
+            2
           ],
           "names": [
-            "LSFG",
+            "MOTION",
             "FSR3",
-            "Hybrid",
-            "MVFG"
+            "LSFG"
           ],
           "default": 0,
           "apply": "live",
@@ -223,6 +221,79 @@
           "deliver": {
             "service": "sharp"
           }
+        },
+        {
+          "id": "output",
+          "label": "Output resolution",
+          "type": "choice",
+          "values": [
+            0,
+            1
+          ],
+          "names": [
+            "1440p",
+            "4K"
+          ],
+          "default": 0,
+          "apply": "launch"
+        },
+        {
+          "id": "render",
+          "label": "Render resolution",
+          "type": "choice",
+          "values": [
+            0,
+            1080,
+            720
+          ],
+          "names": [
+            "Default (1440p)",
+            "1080p",
+            "720p"
+          ],
+          "default": 0,
+          "apply": "launch"
+        },
+        {
+          "id": "upscaler",
+          "label": "Upscaler",
+          "type": "choice",
+          "values": [
+            0,
+            1
+          ],
+          "names": [
+            "PSSR / default",
+            "Game TAA"
+          ],
+          "default": 0,
+          "apply": "launch"
+        },
+        {
+          "id": "color",
+          "label": "Color look",
+          "type": "choice",
+          "values": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "names": [
+            "Off",
+            "Subtle",
+            "Vivid",
+            "Cinema"
+          ],
+          "default": 0,
+          "apply": "launch"
+        },
+        {
+          "id": "texture",
+          "label": "Texture detail follows render",
+          "type": "bool",
+          "default": 0,
+          "apply": "launch"
         }
       ]
     },
@@ -290,42 +361,6 @@
           "rva": "0x8522321",
           "orig": "4489f64531ff83ee01410f42f7",
           "new": "be000000004531ff9090909090"
-        }
-      ]
-    },
-    {
-      "id": "fps-counter",
-      "feature": "ui.fps_counter",
-      "label": "Built-in FPS counter",
-      "author": "ps5-mvfg",
-      "description": "Built-in FPS counter",
-      "apply": "launch",
-      "default": false,
-      "patches": [
-        {
-          "rva": "0x1751dec",
-          "orig": "74",
-          "new": "eb"
-        },
-        {
-          "rva": "0x52f0d8e",
-          "orig": "0f8507020000",
-          "new": "909090909090"
-        },
-        {
-          "rva": "0x524aa50",
-          "orig": "0f85a2000000",
-          "new": "909090909090"
-        },
-        {
-          "rva": "0x8f69480",
-          "orig": "000000000000000000000000000000000000000000000000000000000000000000000000",
-          "new": "56488d05c83c04028d710483fe05720383ee05488b0cc8482b0cf04889c8488b0cf25ec3"
-        },
-        {
-          "rva": "0x1751e92",
-          "orig": "488d05b7b28509c1e103488b0401488b0c11",
-          "new": "e8e975810790909090909090909090909090"
         }
       ]
     },

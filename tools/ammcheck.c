@@ -99,13 +99,13 @@ int main(int argc, char **argv) {
   struct image im = {-1, NULL, 0, 0};
   struct amm_mem_io io = {&im, img_read, img_write};
   int rc = 1;
-  if (amm_load_registry(&c, reg, err) || amm_load_plugins(&c, plugins, err)) goto out;
+  if (amm_load_registry(&c, reg, err)) goto out;
   if (image) {
     im.fd = open(image, O_RDONLY);
     if (im.fd < 0) { snprintf(err, sizeof err, "%s: cannot open", image); goto out; }
     if (amm_detect_build(&c, &io, err)) goto out;
   } else if (amm_select_build(&c, build ? build : c.builds[0].id, err)) goto out;
-  if (amm_resolve(&c, settings, err) || amm_layout(&c, err)) goto out;
+  if (amm_load_plugins(&c, plugins, err) || amm_resolve(&c, settings, err) || amm_layout(&c, err)) goto out;
 
   if (do_schema) { schema(&c); rc = 0; goto out; }
   if (state_of) {   /* write the fix's "on" bytes into the overlay, then ask its state: what the host's live "off" relies on */

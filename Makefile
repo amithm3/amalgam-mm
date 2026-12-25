@@ -24,7 +24,7 @@ ps5-core: $(CORE) host/server.c host/ui_html.h
 	  -std=c11 -O2 -Wall -Wextra -Werror -fno-stack-protector -fno-plt -c $$f -o bin/ps5/$$(basename $$f .c).o || exit 1; done
 
 # The PS5 host payload: PS5_PAYLOAD_SDK=/path make ps5   ->   bin/amalgam-mm.elf
-PLUGINS_BUNDLED := amalgam-mm vi-patch hsgod-unlocker amalgam gk-lsfg lpz-framegen ps5-mvfg
+PLUGINS_BUNDLED := amalgam-mm vi-patch vicetuner amalgam lpz-framegen ps5-mvfg
 AMM_VERSION     ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 host/ps5/bundle.h: registry/builds.json registry/features.json $(foreach p,$(PLUGINS_BUNDLED),plugins/$(p)/manifest.json) tools/bundle.py
 	python3 tools/bundle.py $@ registry/builds.json=registry/builds.json registry/features.json=registry/features.json \
@@ -38,6 +38,15 @@ engines/amalgam-engine.elf:
 	@echo "$(ENGINE_SHA256)  $@.tmp" | shasum -a 256 -c - >/dev/null || (rm -f $@.tmp; echo "engine checksum mismatch"; exit 1)
 	mv $@.tmp $@
 
+# The same engine for GTA VI 01.003.001: Amalgam v0.10.6 with patches/amalgam-01.003.001.patch, built with its
+# build_amalgam.sh and attached to this repo's v0.3.0 release
+ENGINE3_SHA256 := 2e1d0bd107d1ba730baf09c3218906ad1a9435c388fd570c1ddc9ca8bb62e96e
+engines/amalgam-engine-01.003.001.elf:
+	@mkdir -p engines
+	gh release download v0.3.0 -R amithm3/amalgam-mm -p $(notdir $@) -O $@.tmp   # gh: this repo is private
+	@echo "$(ENGINE3_SHA256)  $@.tmp" | shasum -a 256 -c - >/dev/null || (rm -f $@.tmp; echo "engine checksum mismatch"; exit 1)
+	mv $@.tmp $@
+
 # LPZ's frame-generation engine: LPZ Framegen v1.3.3, fetched from its release and checked
 LPZ_URL    := https://github.com/Lilpez/LPZ-Framegen/releases/download/v1.3.3/lpz_framegen.elf
 LPZ_SHA256 := 5eec7e41b02d955b07a0c2c146a424a6ba47f5770d4c8f8e2ed782cbdfada04b
@@ -47,18 +56,27 @@ engines/lpz-engine.elf:
 	@echo "$(LPZ_SHA256)  $@.tmp" | shasum -a 256 -c - >/dev/null || (rm -f $@.tmp; echo "engine checksum mismatch"; exit 1)
 	mv $@.tmp $@
 
-# ps5-mvfg's frame-generation engine: v0.8 auto-baseps5.elf (base PS5), fetched from its release and checked
-MVFG_URL    := https://github.com/Swordpdf/ps5-mvfg/releases/download/v0.8/auto-baseps5.elf
-MVFG_SHA256 := 31599d196855e5ce5c8e1bf7ca1edb0b0296d5866d39f899d6e909d1985339d4
+# ps5-mvfg's frame-generation engine: v0.9 auto-mvfg120.elf (one file for PS5 and PS5 Pro), fetched and checked
+MVFG_URL    := https://github.com/Swordpdf/ps5-mvfg/releases/download/v0.9/auto-mvfg120.elf
+MVFG_SHA256 := b951778e8807ce9f00bb077ce418446aa9c10b4f4e3f8f6ddc8b99704ecd514e
 engines/mvfg-engine.elf:
 	@mkdir -p engines
 	curl -sL -o $@.tmp $(MVFG_URL)
 	@echo "$(MVFG_SHA256)  $@.tmp" | shasum -a 256 -c - >/dev/null || (rm -f $@.tmp; echo "engine checksum mismatch"; exit 1)
 	mv $@.tmp $@
 
+# ViceTuner's frame-generation engine: ViceTuner v2.1.0, fetched from its release and checked
+VICETUNER_URL    := https://github.com/HSgod/ps5-fpsunlocker-gta6/releases/download/v2.1.0/ViceTuner_v2.1.0.elf
+VICETUNER_SHA256 := 96fa56c7915721136f6270efa15aefb833fe765363f57b12b42246f78c16a505
+engines/vicetuner-engine.elf:
+	@mkdir -p engines
+	curl -sL -o $@.tmp $(VICETUNER_URL)
+	@echo "$(VICETUNER_SHA256)  $@.tmp" | shasum -a 256 -c - >/dev/null || (rm -f $@.tmp; echo "engine checksum mismatch"; exit 1)
+	mv $@.tmp $@
+
 host/ps5/tab_code.h: tools/mktab_code.py
 	python3 tools/mktab_code.py $@
-ps5: $(CORE) $(HDRS) host/server.c host/server.h host/ui_html.h host/ps5/main.c host/ps5/bundle.h host/ps5/tab.c host/ps5/tab.h host/ps5/tab_code.h host/ps5/engine.c host/ps5/engine.h host/ps5/engine.S host/ps5/xmem.c host/ps5/xmem.h engines/amalgam-engine.elf engines/lpz-engine.elf
+ps5: $(CORE) $(HDRS) host/server.c host/server.h host/ui_html.h host/ps5/main.c host/ps5/bundle.h host/ps5/tab.c host/ps5/tab.h host/ps5/tab_code.h host/ps5/engine.c host/ps5/engine.h host/ps5/engine.S host/ps5/xmem.c host/ps5/xmem.h engines/amalgam-engine.elf engines/amalgam-engine-01.003.001.elf engines/lpz-engine.elf engines/vicetuner-engine.elf
 	@test -n "$(PS5_PAYLOAD_SDK)" || (echo "set PS5_PAYLOAD_SDK"; exit 1)
 	@mkdir -p bin
 	clang --sysroot=$(PS5_PAYLOAD_SDK) -target x86_64-sie-ps5 -isysroot $(PS5_PAYLOAD_SDK) -isystem $(PS5_PAYLOAD_SDK)/target/include \

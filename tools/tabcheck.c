@@ -28,20 +28,23 @@ int main(int argc, char **argv) {
   struct image im = {open(argv[1], O_RDONLY), NULL, 0, 0};
   struct amm_mem_io io = {&im, img_read, img_write};
   struct amm_ctx c = {0}; char err[AMM_ERR] = "";
-  if (im.fd < 0 || amm_load_registry(&c, "registry", err) || amm_load_plugins(&c, "plugins", err) || amm_detect_build(&c, &io, err) ||
+  if (im.fd < 0 || amm_load_registry(&c, "registry", err) || amm_detect_build(&c, &io, err) || amm_load_plugins(&c, "plugins", err) ||
       amm_resolve(&c, argc > 2 && strcmp(argv[2], "--zero-tab") ? argv[2] : NULL, err) || amm_layout(&c, err)) { fprintf(stderr, "error: %s\n", err); return 1; }
+  const struct tab_layout *L = NULL;
+  for (int i = 0; i < TAB_NLAYOUTS; i++) if (!strcmp(TAB_LAYOUTS[i].build, c.build->id)) L = &TAB_LAYOUTS[i];
+  if (!L) { fprintf(stderr, "error: no tab layout for %s\n", c.build->id); return 1; }
   for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--zero-tab")) {   /* a dump taken with Amalgam's tab: start from blank tab memory */
-    static uint8_t z[TAB_RO_END - TAB_RO]; img_write(&im, TAB_RO, z, TAB_RO_END - TAB_RO); img_write(&im, TAB_RW, z, TAB_RW_END - TAB_RW);
-    for (uint64_t a = TAB_CODE_A; a < TAB_CODE_A + 0x80; a++) img_write(&im, a, z, 1);
-    for (uint64_t a = TAB_CODE_B; a < TAB_CODE_B + 0x140; a++) img_write(&im, a, z, 1);
+    static uint8_t z[TAB_AREA_MAX]; img_write(&im, L->ro, z, L->ro_end - L->ro); img_write(&im, L->rw, z, L->rw_end - L->rw);
+    img_write(&im, L->code_a, z, L->code_a_len);
+    img_write(&im, L->code_b, z, L->code_b_len); img_write(&im, L->code_c, z, L->code_c_len);
   }
   int n = tab_install(&c, &io, err);
   if (n < 0) { fprintf(stderr, "error: %s\n", err); return 1; }
   printf("Mods tab: %d rows installed\n", n);
-  uint32_t cnt; img_read(&im, TAB_TEXT_TBL, &cnt, 4);
+  uint32_t cnt; img_read(&im, L->text_tbl, &cnt, 4);
   for (uint32_t i = 0; i < cnt; i++) {
     uint64_t obj, str; char s[420] = "";
-    img_read(&im, TAB_TEXT_TBL + 8 + 16 * i + 8, &obj, 8); img_read(&im, obj - 0x400000 + 8, &str, 8); img_read(&im, str - 0x400000, s, sizeof s - 1);
+    img_read(&im, L->text_tbl + 8 + 16 * i + 8, &obj, 8); img_read(&im, obj - 0x400000 + 8, &str, 8); img_read(&im, str - 0x400000, s, sizeof s - 1);
     printf("  %s\n", s);
   }
   return 0;
